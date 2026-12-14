@@ -133,11 +133,9 @@ void fgetrc(void *fd, size_t *nr, size_t *nc) {
  * a silent wrong answer.  Cost on clean panels: none.  The hot paths already
  * detect any byte outside {0, 1} (the fused int8 decode, iobcf_pack_bitrow)
  * and leave for a fallback; the checks below run only in those fallbacks and
- * in the decode branch for non-int8 / non-diploid encodings.  Not covered:
- * the byte-per-haplotype reader of the non-window modes (fgetcoli:
- * linear, blockpar, stagpar without -q, int8 diploid records),
- * whose decode loop has no such test; adding one would cost a compare per
- * haplotype there, so they do not check (see README). */
+ * in the decode branch for non-int8 / non-diploid encodings.  The
+ * byte-per-haplotype reader (fgetcoli: linear, blockpar, stagpar without -q)
+ * checks each row once with a single OR-reduction (iobcf_row_bad). */
 static void __attribute__((noreturn, cold, noinline))
 iobcf_gt_die(const bcf_hdr_t *hdr, bcf1_t *line, size_t j, const char *which,
              const char *found_fmt, long found_val) {
@@ -368,6 +366,14 @@ iobcf_pair_next(iobcf_pair_t *pr, uint8_t *restrict row) {
   return 1;
 }
 
+/* 1 if some byte of row[0, n) is not 0 or 1 (one pass, no early exit) */
+static inline int iobcf_row_bad(const uint8_t *row, size_t n) {
+  uint8_t acc = 0;
+  for (size_t j = 0; j < n; j++)
+    acc |= row[j];
+  return acc > 1;
+}
+
 int fgetcoli(void *fd, size_t i, size_t n, uint8_t *restrict c, size_t nc) {
   // NOTE: nc is used as a flag.
   // If nc == 0, ignore _li and assume sequential read
@@ -386,15 +392,21 @@ int fgetcoli(void *fd, size_t i, size_t n, uint8_t *restrict c, size_t nc) {
   // otherwise real seeking is necessary
   if (i == (size_t)(_li + 1) || !nc) {
     if (__builtin_expect(iobcf_qpath != NULL, 0)) { /* -q: n = np + nq */
-      if (!iobcf_pair_next(iobcf_pair_find(sr), c))
+      iobcf_pair_t *pr = iobcf_pair_find(sr);
+      if (!iobcf_pair_next(pr, c))
         return 0;
+      if (iobcf_row_bad(c, n)) { /* a haplotype outside {0, 1} is an error */
+        iobcf_gt_strict(pr->phdr, bcf_sr_get_line(pr->p, 0), c, pr->np, "panel");
+        iobcf_gt_strict(pr->qhdr, bcf_sr_get_line(pr->q, 0), c + pr->np, pr->nq, "query");
+      }
     } else {
     // this check should not be necessary
     if (!bcf_sr_next_line(sr))
       return 0;
     bcf1_t *line = bcf_sr_get_line(sr, 0);
     bcf_decode_gt_row(hdr, line, n, c);
-    // bcf_destroy(line);
+    if (iobcf_row_bad(c, n)) /* a haplotype outside {0, 1} is an error */
+      iobcf_gt_strict(hdr, line, c, n, "the");
     }
   } else {
     // WARN: this does not work, at the moment.

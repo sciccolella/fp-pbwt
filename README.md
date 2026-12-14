@@ -79,8 +79,7 @@ MATCH<TAB>hapA<TAB>hapB<TAB>start<TAB>end<TAB>len
 `-S` pairs are ordered: a match is set-maximal for its first haplotype only.
 
 Every record is read as two haplotypes per sample with alleles 0 or 1;
-with `fillpar` and `sampled`, anything else stops the run with an error that names the file and the record
-(`linear`, `blockpar` and `stagpar` assume well-formed genotypes).
+anything else (a missing call, a haploid or multiallelic genotype, no GT field) stops the run in every mode with an error that names the file and the record, exit status 1.
 The number of matches grows quickly as `LEN` decreases: size a run with `-c` first.
 
 `fillpar` needs about 30-40 bytes per haplotype per thread, plus on its default path an inflate buffer
