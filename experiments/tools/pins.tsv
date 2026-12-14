@@ -1,0 +1,10 @@
+# name	kind	url	ref	check	used for
+# kind=tarball: ref = release, check = sha256 of the downloaded file.  kind=git: ref = tag or branch, check = commit id that ref must resolve to.
+htslib	tarball	https://github.com/samtools/htslib/releases/download/1.21/htslib-1.21.tar.bz2	1.21	84b510e735f4963641f26fd88c8abdee81ff4cb62168310ae716636aac0f1823	library of fp-pbwt, pbwt, parallel_pbwt, Syllable-PBWT driver
+bcftools	tarball	https://github.com/samtools/bcftools/releases/download/1.21/bcftools-1.21.tar.bz2	1.21	528a4cc1d3555368db75a700b22a3c95da893fd1827f6d304716dfd45ea4e282	data preparation, BCF-to-VCF conversion for Syllable-PBWT
+pbwt	git	https://github.com/richarddurbin/pbwt.git	29901a7d66dd9b86bd8866aea47a1cfa928d806e	29901a7d66dd9b86bd8866aea47a1cfa928d806e	Durbin's pbwt (compared tool, unmodified)
+parallel_pbwt	git	https://github.com/rwk-unil/parallel_pbwt.git	3c0ae7141cabc26686fff51bf94c2e599bb67854	3c0ae7141cabc26686fff51bf94c2e599bb67854	parallel_pbwt (compared tool, unmodified)
+muPBWT	git	https://github.com/dlcgold/muPBWT.git	45ad5f518b33293f5b1b92842e8f69a01481587a	45ad5f518b33293f5b1b92842e8f69a01481587a	mu-PBWT (compared tool, unmodified)
+htslib-git	git	https://github.com/samtools/htslib.git	1.21	0f8bedc11e3ee039060a058b5cd5ec99e0b593a2	HTSlib checkout that the muPBWT build compiles (its CMake wants a git tree)
+sdsl-lite	git	https://github.com/simongog/sdsl-lite.git	c32874cb2d8524119f25f3b501526fe692df29f4	c32874cb2d8524119f25f3b501526fe692df29f4	library of muPBWT
+Syllable-PBWT	git	https://github.com/ZhiGroup/Syllable-PBWT.git	b657096dc6f2e97d86000bd83604189b7a111150	b657096dc6f2e97d86000bd83604189b7a111150	Syllable-PBWT (compared tool; only its headers/sources are compiled into tools/syllable/syllable_batch.cpp)

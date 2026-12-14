@@ -1,0 +1,10 @@
+file	sha256	bytes	records
+ALL.chr22.phase3_shapeit2_mvncall_integrated_v5b.20130502.genotypes.vcf.gz	a90c16c4ff2b3196476d506ae13cb3047fae8670163c7c932c4b0239aef3daf5	205612353	
+ALL.chr20.phase3_shapeit2_mvncall_integrated_v5b.20130502.genotypes.vcf.gz	1bbddc1eac3b35d9408bdfb435632126614a7ac89d32d27aa30db6dc94600fec	327135853	
+ALL.chr10.phase3_shapeit2_mvncall_integrated_v5b.20130502.genotypes.vcf.gz	b3d73ae3e6c3999ddc1fba4bf4322e07bdc225b54f5d4603eabc9f67ec10ff54	741683063	
+ALL.chr5.phase3_shapeit2_mvncall_integrated_v5b.20130502.genotypes.vcf.gz	3b9341901d5aa42bc15c6cc87d683dac4f1e1591dd82a4bb7c78c5081ef85227	946995712	
+chr22.bcf			1055454
+chr20.bcf			1739315
+chr10.bcf			3823786
+chr5.bcf			5037955
+chr1.bcf			6196151

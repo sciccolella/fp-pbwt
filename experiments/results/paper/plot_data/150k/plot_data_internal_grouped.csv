@@ -1,0 +1,13 @@
+setting,tool,P,wall_s,wall_min_s,wall_max_s,peak_rss_GB
+S,fp-pbwt,32,23.68,23.57,24.61,1.813
+L5000,fp-pbwt,32,23.78,21.87,23.96,1.945
+L10000,fp-pbwt,32,24.3,24.07,24.47,1.536
+L50000,fp-pbwt,32,25.15,24.58,26.4,0.775
+S,parallel_pbwt,32,846.24,844.36,848.31,23.331
+L5000,parallel_pbwt,32,843.67,843.15,845.45,23.309
+L10000,parallel_pbwt,32,831.62,829.49,835.77,23.309
+L50000,parallel_pbwt,32,831.22,830.29,834.03,23.343
+S,Durbin pbwt (single thread),1,1592.95,1591.43,1593.11,0.146
+L5000,Durbin pbwt (single thread),1,1458.21,1458.21,1460.59,0.146
+L10000,Durbin pbwt (single thread),1,1146.97,1146.04,1148.63,0.146
+L50000,Durbin pbwt (single thread),1,1231.79,1227.42,1233.46,0.147
