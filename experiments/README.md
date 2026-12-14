@@ -142,7 +142,7 @@ Figure files: `fig_150k_{external,external_long,internal,scaling}`, `fig_1kg_{ex
 
 ## Code and data availability
 
-The software is available at <https://github.com/sciccolella/fp-pbwt> (MIT license, release v1.0.0), together with the scripts, cell tables and result tables
+The software is available at <https://github.com/sciccolella/fp-pbwt> (MIT license, release v1.0.1), together with the scripts, cell tables and result tables
 needed to reproduce every experiment and figure of the paper (`experiments/`).
 The 1000 Genomes phase 3 data are public (<https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/release/20130502/>), and `experiments/data/prepare_1000g.sh` derives all inputs from them.
 The simulated 150k-haplotype panel and its query sets are deposited at Zenodo (DOI: TODO).

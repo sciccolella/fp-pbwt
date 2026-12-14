@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use fp-pbwt, please cite the paper below (TODO: update when published)."
 title: "fp-pbwt"
-version: 1.0.0
+version: 1.0.1
 date-released: "TODO"
 license: MIT
 repository-code: "https://github.com/sciccolella/fp-pbwt"
