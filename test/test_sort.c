@@ -1,9 +1,9 @@
 /* Unit test for rrsortx / rrsortx_src (the rsx_sort rank sort of fp-pbwt.c)
- * against a plain stable insertion sort.  make test-sort
+ * against a plain stable insertion sort.  make test-unit
  *
- * fp-pbwt.c is included whole (built as the BM variant, main renamed), so the
- * test runs the real functions, including the static rsx_* helpers and the
- * per-thread scratch rsx_ctx. */
+ * fp-pbwt.c is included whole (main renamed, linked with iobcf.o, match.o and
+ * HTSlib), so the test runs the real functions, including the static rsx_*
+ * helpers and the per-thread scratch rsx_ctx. */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-variable" /* fp-pbwt.c's own */
 #pragma GCC diagnostic ignored "-Wunused-but-set-variable"

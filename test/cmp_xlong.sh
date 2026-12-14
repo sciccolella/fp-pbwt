@@ -1,8 +1,8 @@
 #!/bin/bash
 # Brute-force validation grid for external L-long matches (`-q QUERY -L LEN`).
 #
-# usage: test/cmp_xlong.sh                      (BIN from the environment, or ./fp-pbwt-bcf of this repo)
-# env:   BIN=path/to/fp-pbwt-bcf
+# usage: test/cmp_xlong.sh                      (BIN from the environment, or ./fp-pbwt of this repo)
+# env:   BIN=path/to/fp-pbwt
 #        TEST_WORK=dir                         (default test/work)
 #        GRID_DIR=dir                          (fixture + brute-force cache and temporary files; default $TEST_WORK/xlong/grid)
 #        REPRO_DIR=dir                         (on a failure: inputs, command, diff of the first failing check of a
@@ -29,7 +29,7 @@
 # Exit status 0 iff every check passed.  Prints a summary with counts per category.
 set -u
 . "$(dirname "$0")/common.sh"
-export BIN="${BIN:-$REPO/fp-pbwt-bcf}"
+export BIN="${BIN:-$REPO/fp-pbwt}"
 export GRID_DIR="${GRID_DIR:-$TEST_WORK/xlong/grid}"
 export REPRO_DIR="${REPRO_DIR:-$TEST_WORK/xlong/repro}"
 export T BCFTOOLS="${BCFTOOLS:-bcftools}"

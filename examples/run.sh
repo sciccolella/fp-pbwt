@@ -4,7 +4,7 @@
 # panel.bcf: 80 haplotypes (40 diploid samples) x 600 sites, simulated; query.bcf: 10 haplotypes over the same sites.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
-BIN=${BIN:-$HERE/../fp-pbwt-bcf}
+BIN=${BIN:-$HERE/../fp-pbwt}
 [ -x "$BIN" ] || { echo "run 'make' first ($BIN not found)" >&2; exit 1; }
 BIN=$(readlink -f "$BIN")
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-2}

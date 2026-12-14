@@ -2,7 +2,7 @@
 # Brute-force validation grid for the pairwise match kernels (-L LEN and -S, within one panel).
 #
 # usage: test/run_grid.sh [MODE ...]          MODE: linear | blockpar | stagpar | fillpar   (default: linear)
-# env:   BIN=path/to/fp-pbwt-bcf             (default: ./fp-pbwt-bcf of this repo)
+# env:   BIN=path/to/fp-pbwt                 (default: ./fp-pbwt of this repo)
 #        THREADS="1 2 8"                     (default: $OMP_NUM_THREADS or 1)
 #        TEST_WORK=dir                       (cache and temporary files; default test/work)
 #        GRID_DIR=dir                        (default $TEST_WORK/grid)
@@ -28,7 +28,7 @@
 # Exit status 0 iff everything passed.
 set -u
 . "$(dirname "$0")/common.sh"
-BIN="${BIN:-$REPO/fp-pbwt-bcf}"
+BIN="${BIN:-$REPO/fp-pbwt}"
 GRID_DIR="${GRID_DIR:-$TEST_WORK/grid}"
 THREADS="${THREADS:-${OMP_NUM_THREADS:-1}}"
 JOBS="${JOBS:-8}"

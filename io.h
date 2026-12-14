@@ -5,28 +5,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #include <stdint.h>
 
-#define BFGETCOLI_BUF_SIZE 128
-#define BFGETCOLWR_BUF_SIZE 2
-
-// NOTE: this requires huge pages to be reserved *before* running the tool.
-// This program cannot itself reserve huge pages and, on some systems,
-// this action requires special privileges;
-// hence the presence of the following macro as this feature must be
-// intentionally activated and setup beforehand
-//
-/*#define __USE_MAP_HUGETLB*/
-#if defined(MAP_HUGETLB) && defined(__USE_MAP_HUGETLB)
-#define __MMAP_FLAGS (MAP_PRIVATE | MAP_HUGETLB)
-#else
-#define __MMAP_FLAGS (MAP_PRIVATE)
-#endif
-
-// BCF build only (iobcf.c). -@ N: give every BCF reader opened through
+// The BCF/VCF readers (iobcf.c). -@ N: give every BCF reader opened through
 // iobcf_open() its own pool of N htslib decompression threads (0 = off, the
 // default). iobcf_set_threads() is called once, before the first iobcf_open().
 struct bcf_srs_t;
@@ -96,146 +77,20 @@ void fgetrc(void *fd, size_t *nr, size_t *nc);
 // nc is total number of columns
 int fgetcoli(void *fd, size_t i, size_t n, uint8_t *c, size_t nc);
 
-// Buffered File GET COLumn Next
-// get next column, using buffered freads
-// c[n] is a pointer to store the column,
-// nc is total number of columns
-void bfgetcoln(void *fd, size_t n, uint8_t *c, size_t nc);
+// File GET COLumn I Window 64 Reversed
+// get the 64 columns of window i (columns 64i .. 64i+63) bit-packed:
+// bit k of c[r] is the allele of record 64i + k of row r; returns how many
+// columns were read (< 64 only at the end of the file). Windows are read in
+// order (i = previous i + 1), or from the current position with nc == 0.
+int fgetcoliw64r(void *fd, size_t i, size_t n, uint64_t *c, size_t nc);
+// as fgetcoliw64r, plus n1[0..64) = per-column ones
+int fgetcoliw64rn(void *fd, size_t i, size_t n, uint64_t *c, size_t nc,
+                  uint32_t *n1);
 
-// Syscall Buffered File GET COLumn Next
-// get next column, using buffered syscall preads
-// c[n] is a pointer to store the column,
-// nc is total number of columns
-void sbfgetcoln(int fd, size_t n, uint8_t *c, size_t nc);
-
-// Mmap Buffered File GET COLumn Next
-// get next column, using buffered mmap access
-// c[n] is a pointer to store the column,
-// nc is total number of columns
-void mbfgetcoln(int fd, size_t n, uint8_t *c, size_t nc);
-
-#define FGETCOLIW_DECLARE(W)                                                   \
-  void fgetcoliw##W(void *fd, size_t i, size_t n, uint64_t *c, size_t nc);     \
-  void w##W##mrgsi(size_t n, uint64_t const *wc, uint64_t const *wp,           \
-                   uint64_t *c, size_t i);                                     \
-  int fgetcoliw##W##r(void *fd, size_t i, size_t n, uint64_t *c, size_t nc);  \
-  /* BCF reader only: as ...r, plus n1[0..64) = per-column ones */ \
-  int fgetcoliw##W##rn(void *fd, size_t i, size_t n, uint64_t *c, size_t nc,  \
-                       uint32_t *n1);                                          \
-  void wr##W##mrgsi(size_t n, uint64_t const *wc, uint64_t const *wp,          \
-                    uint64_t *c, size_t i);                                    \
-  void bfgetcolw##W##rn(void *fd, size_t n, uint64_t *c, size_t nc);           \
-  int sbfgetcolw##W##rn(int fd, size_t n, uint64_t *c, size_t nc);            \
-  void sbfgetcolw##W##rn_mmap(int fd, size_t n, uint64_t *c, size_t nc);
-
-FGETCOLIW_DECLARE(8)
-FGETCOLIW_DECLARE(16)
-FGETCOLIW_DECLARE(32)
-FGETCOLIW_DECLARE(64)
-
-// File GET COLumn I Window General-length
-// get column i*w from file,
-// returing the bit-packed version of lenght w
-// c[n] is a pointer to store the column,
-// nc is total number of columns
-void fgetcoliwg(void *fd, size_t i, size_t n, uint64_t *c, size_t nc,
-                uint8_t w);
-
-// File GET COLumn I Window General-length Reversed
-// get column i*w from file,
-// returing the bit-packed reversed version of lenght w
-// c[n] is a pointer to store the column,
-// nc is total number of columns
-int fgetcoliwgr(void *fd, size_t i, size_t n, uint64_t *c, size_t nc,
-                 uint8_t w);
-
-// Buffered File GET COLumn Window General-length Reversed Next
-// get next i*w column, using buffered freads
-// returing the bit-packed reversed version of lenght w
-// c[n] is a pointer to store the column,
-// nc is total number of columns
-void bfgetcolwgrn(void *fd, size_t n, uint64_t *c, size_t nc, uint8_t w);
-
-// Syscall Buffered File GET COLumn Window General-length Reversed Next
-// get next i*w column, using buffered syscall preads
-// returing the bit-packed reversed version of lenght w
-// c[n] is a pointer to store the column,
-// nc is total number of columns
-void sbfgetcolwgrn(int fd, size_t n, uint64_t *c, size_t nc, uint8_t w);
-
-// File GET COLumn Window General-length starting at I
-// get w-length bit-packed column starting at position i, using freads
-// c[n] is a pointer to store the column,
-// nc is total number of columns
-//
-// This version does not use window size to move in the file.
-// It starts reading from column `i` as-is without window-offset computation
-int fgetcolwgri(void *fd, size_t i, size_t n, uint64_t *c, size_t nc,
-                  uint8_t w);
-
-// Syscall File GET COLumn Window General-length starting at I
-// get w-length bit-packed column starting at position i, using syscall preads
-// c[n] is a pointer to store the column,
-// nc is total number of columns
-//
-// This version does not use window size to move in the file.
-// It starts reading from column `i` as-is without window-offset computation
-void sfgetcolwgri(int fd, size_t i, size_t n, uint64_t *c, size_t nc,
-                   uint8_t w);
-
-void spfgetcolwgri(int fd, size_t i, size_t n, uint64_t *restrict c, size_t nc,
-                  uint8_t w);
-void fgetcolwgri_mmap(uint8_t *fdmm, size_t i, size_t n, uint64_t *restrict c, size_t nc,
-                  uint8_t w);
-
-// Window MeRGe Shift I:
-// merge windows `wc[n]` and `wp[n]`, storing in `c`
-// with `n` number of rows, shifting `-i` positions
-static inline void wmrgsi(size_t n, uint64_t const *wc, uint64_t const *wp,
-                   uint64_t *c, size_t i, uint8_t w) {
-  // How it works
-  // |    wp    |    wc    |
-  // | '. . . .'| '. . . .'|
-  // |    w1    |    w2    |
-  // i = 2
-  // |  . .'. . |  . .'. . |
-  // c1:
-  //   w1 & ((1<<i) -1)
-  //            c2:
-  //              w2 >> i
-  // c = (c1 << (w-i)) | c2
-  uint64_t c1;
-  for (size_t r = 0; r < n; r++) {
-    c1 = wp[r] & ((1 << i) - 1);
-    c[r] = (c1 << (w - i)) | (wc[r] >> i);
-  }
-}
-
-// Window-Reverse MeRGe Shift I:
-// merge windows `wc[n]` and `wp[n]`, storing in `c`
-// with `n` number of rows, shifting `-i` positions
-static inline void wrmrgsi(size_t n, uint64_t const *wc, uint64_t const *wp,
-                    uint64_t *c, size_t i, uint8_t w) {
-  // How it works: similary to `wmrgsi`, but now windows are reversed
-  //  |   wp  |   wc  |
-  //  | abcde | 12345 |
-  //  |  w1   |  w2   |
-  //
-  //  Represented as
-  //    edcba   54321
-  //  Suppose w=5 i=2, result would be
-  //    de123
-  //  represented as
-  //    321ed
-  // c1:
-  //    w1 >> (w-i)
-  //            c2:
-  //              w2 << i
-  // c = c1 | c2
-  uint64_t mask = (UINT64_MAX >> (64 - w));
-  for (size_t r = 0; r < n; r++) {
-    c[r] = (wp[r] >> (w - i)) | ((wc[r] << i) & mask);
-  }
-}
+// Window-Reverse MeRGe Shift I (64 columns):
+// c[r] = the 64 columns starting i columns before window wc, i.e. the last
+// i columns of wp followed by the first 64 - i of wc (1 <= i <= 63)
+void wr64mrgsi(size_t n, uint64_t const *wc, uint64_t const *wp,
+               uint64_t *c, size_t i);
 
 #endif // !BFPBWT_IO_H

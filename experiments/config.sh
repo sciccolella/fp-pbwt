@@ -4,7 +4,7 @@
 
 _cfg_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 FP_EXP=${FP_EXP:-$_cfg_dir}                      # experiments/
-FP_ROOT=${FP_ROOT:-$(cd "$FP_EXP/.." && pwd)}    # repository root (fp-pbwt-bcf, fp-pbwt-bm are built here)
+FP_ROOT=${FP_ROOT:-$(cd "$FP_EXP/.." && pwd)}    # repository root (fp-pbwt is built here)
 FP_WORK=${FP_WORK:-$FP_EXP/work}                 # everything generated: tool sources/binaries, data, indexes, run logs (git-ignored)
 FP_TOOLS=${FP_TOOLS:-$FP_WORK/tools}             #   tools/src/<name>, tools/bin/<name>
 FP_DATA=${FP_DATA:-$FP_WORK/data}                #   input panels and query sets, one folder per dataset
@@ -21,7 +21,7 @@ FP_TIMEOUT_SCALE=${FP_TIMEOUT_SCALE:-1}          # multiplies the per-cell timeo
 FP_THREADS=${FP_THREADS:-}                       # thread grid override, e.g. "1 2 4 8"; default: the grid of the profile, clipped to FP_MAX_THREADS
 
 # ---- binaries -------------------------------------------------------------------------------------------------------------
-FP_BIN_BCF=${FP_BIN_BCF:-$FP_ROOT/fp-pbwt-bcf}
+FP_BIN=${FP_BIN:-$FP_ROOT/fp-pbwt}
 FP_BIN_PBWT=${FP_BIN_PBWT:-$FP_TOOLS/bin/pbwt}
 FP_BIN_MUPBWT=${FP_BIN_MUPBWT:-$FP_TOOLS/bin/mupbwt}
 FP_BIN_PP=${FP_BIN_PP:-$FP_TOOLS/bin/parallel_pbwt}

@@ -3,7 +3,6 @@
 #include "pbidx.h"
 #include "tracing.h"
 #include <assert.h>
-#include <fcntl.h>
 #include <omp.h>
 #include <pthread.h>
 #include <sched.h>
@@ -12,14 +11,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef BF2IOMODE_BCF
 #include "htslib/synced_bcf_reader.h"
 #include "match.h"
-#endif
 
 #define W 64
 
-#ifdef BF2IOMODE_BCF
 /* Active match configuration, or NULL when no -L/-S was given.  Read once per
  * mode function, outside the hot loops. */
 static mctx_t *MCTX = NULL;
@@ -27,7 +23,6 @@ static mctx_t *MCTX = NULL;
  * iobcf_raw_probe), NULL = read through htslib */
 static const char *FP_RAW = NULL;
 static const char *FP_RAWQ = NULL; /* -q: the query file, when the team inflates it too */
-#endif
 
 /*
  * Defensive guard: column counters that get stored into a pbidx_t
@@ -210,14 +205,6 @@ static inline void *fp_chk(void *p, size_t n, const char *what) {
     (y) = tmp;                                                                 \
   } while (0)
 
-#define parr(n, a, fmt)                                                        \
-  do {                                                                         \
-    for (int parr_i__ = 0; parr_i__ < (n); parr_i__++) {                       \
-      printf((fmt), (a)[parr_i__]);                                            \
-    }                                                                          \
-    puts("");                                                                  \
-  } while (0)
-
 typedef struct pbwtad pbwtad;
 struct pbwtad {
   pbidx_t *a;
@@ -250,43 +237,6 @@ rrsortx(size_t n, uint64_t *c, pbidx_t *s, pbidx_t *aux) {
 void __attribute__((noinline))
 rrsortx_src(size_t n, uint64_t *c, pbidx_t *src, pbidx_t *dst, pbidx_t *aux) {
   rsx_sort(n, c, src, dst, aux);
-}
-
-/*
- * Sort `c[n]`, sorted permutations will be in saved in `s[n]`,
- * without using externally allocated `aux[n]` auxiliary array.
- * This version assumes the `s` array to be already initialized.
- */
-void rrsortx_noaux(size_t n, uint64_t *c, pbidx_t *s) {
-  pbidx_t *tmp;
-  size_t j;
-  pbidx_t *pre = s;
-  pbidx_t *post = malloc(n * sizeof *post);
-  uint8_t b;
-
-  for (size_t i = 0; i < 8; i++) {
-    size_t cnt[256] = {0};
-
-    // frequencies
-    for (j = 0; j < n; j++) {
-      b = (c[j] >> (8 * i)) & 0xFFULL;
-      cnt[b]++;
-    }
-    // prefix sum
-    for (size_t j = 1; j < 256; j++)
-      cnt[j] += cnt[j - 1];
-    // sorting
-    for (ssize_t j = n - 1; j >= 0; --j) {
-      b = (c[pre[j]] >> (8 * i)) & 0xFFULL;
-      cnt[b]--;
-      post[cnt[b]] = pre[j];
-    }
-    // swap s and aux
-    tmp = pre;
-    pre = post;
-    post = tmp;
-  }
-  FREE(post);
 }
 
 /*
@@ -876,7 +826,6 @@ rsx_sort(size_t n, const uint64_t *restrict c, pbidx_t *src, pbidx_t *dst,
 #define DPARR(args...)
 #endif
 
-#ifdef BF2IOMODE_BCF
 
 typedef void (*match_kernel_S)(const mctx_t *, mscratch_t *, mslot_t *, size_t,
                                uint32_t, int, const pbidx_t *, const pbidx_t *,
@@ -1034,15 +983,12 @@ static void linc_match(mctx_t *ctx, void *fin, size_t nrow) {
   PBWTAD_FREE(p1);
   FREE(c0);
 }
-#endif
 
 pbwtad **linc(void *fin, size_t nrow, size_t ncol) {
-#ifdef BF2IOMODE_BCF
   if (MCTX) { /* selected once; the loop below is the no-match path */
     linc_match(MCTX, fin, nrow);
     return NULL;
   }
-#endif
   uint8_t *c0 = malloc(nrow * sizeof *c0);
 
   pbwtad *p0 = pbwtad_new(nrow);
@@ -1056,74 +1002,13 @@ pbwtad **linc(void *fin, size_t nrow, size_t ncol) {
   PDUMP(0, p1);
   SWAP(p0, p1);
 
-#if defined(BF2IOMODE_BM) || defined(BF2IOMODE_ENC)
-  for (size_t j = 1; j < ncol;) {
-    fgetcoli(fin, j, nrow, c0, ncol);
-#elif defined(BF2IOMODE_BCF)
   size_t j = 1;
   while (fgetcoli(fin, j, nrow, c0, 1)) {
-#else
-#error UNDEFINED BEHAVIOUR
-#endif
     cpbwti(nrow, c0, p0, p1);
     PDUMP(j, p1);
     SWAP(p0, p1);
     j++;
   }
-  PBWTAD_FREE(p0);
-  PBWTAD_FREE(p1);
-  FREE(c0);
-  return NULL;
-}
-
-pbwtad **sblinc(int fin, size_t nrow, size_t ncol) {
-  uint8_t *c0 = malloc(nrow * sizeof *c0);
-
-  pbwtad *p0 = pbwtad_new(nrow);
-  pbwtad *p1 = pbwtad_new(nrow);
-  for (int j = 0; (size_t)j < nrow; j++) {
-    p0->a[j] = j;
-    p0->d[j] = 0;
-  }
-  sbfgetcoln(fin, nrow, c0, ncol);
-  cpbwti(nrow, c0, p0, p1);
-  PDUMP(0, p1);
-  SWAP(p0, p1);
-
-  for (size_t j = 1; j < ncol; j++) {
-    sbfgetcoln(fin, nrow, c0, ncol);
-    cpbwti(nrow, c0, p0, p1);
-    PDUMP(j, p1);
-    SWAP(p0, p1);
-  }
-
-  PBWTAD_FREE(p0);
-  PBWTAD_FREE(p1);
-  FREE(c0);
-  return NULL;
-}
-
-pbwtad **mblinc(int fin, size_t nrow, size_t ncol) {
-  uint8_t *c0 = malloc(nrow * sizeof *c0);
-
-  pbwtad *p0 = pbwtad_new(nrow);
-  pbwtad *p1 = pbwtad_new(nrow);
-  for (int j = 0; (size_t)j < nrow; j++) {
-    p0->a[j] = j;
-    p0->d[j] = 0;
-  }
-  mbfgetcoln(fin, nrow, c0, ncol);
-  cpbwti(nrow, c0, p0, p1);
-  PDUMP(0, p1);
-  SWAP(p0, p1);
-
-  for (size_t j = 1; j < ncol; j++) {
-    mbfgetcoln(fin, nrow, c0, ncol);
-    cpbwti(nrow, c0, p0, p1);
-    PDUMP(j, p1);
-    SWAP(p0, p1);
-  }
-
   PBWTAD_FREE(p0);
   PBWTAD_FREE(p1);
   FREE(c0);
@@ -1141,15 +1026,8 @@ pbwtad **wapproxc_rrs(void *fin, size_t nrow, size_t ncol) { // ARS
   pbwtad *pbwtRev = pbwtad_new(nrow);   // curr pbwt REVERSE
   pbwtad *pbwtPrRev = pbwtad_new(nrow); // prev pbwt REVERSE
 
-#if defined(BF2IOMODE_BM) || defined(BF2IOMODE_BCF)
   fgetcoliw64r(fin, 0, nrow, w64, ncol);
   // CDUMP(0, w64);
-#elif defined(BF2IOMODE_ENC)
-  fgetcoliwg(fin, 0, nrow, w64, ncol, W);
-  // parr(nrow, w64, "%llu,");
-#else
-#error UNDEFINED BEHAVIOUR
-#endif
 
   rrsort0(nrow, w64, pbwt->a, aux);
   // WARN: following 2 memcpy(s) dump current pbwtRev (empty??) into pbwtPrRev
@@ -1163,24 +1041,11 @@ pbwtad **wapproxc_rrs(void *fin, size_t nrow, size_t ncol) { // ARS
   size_t j;
   size_t k = 1;
   (void)k;
-#if defined(BF2IOMODE_BM)
-  for (j = 1; j * W <= ncol - W;) {
-    // memcpy(p1->a, p0->a, nrow * sizeof *(p1->a));
-    fgetcoliw64r(fin, j, nrow, w64, ncol);
-
-#elif defined(BF2IOMODE_ENC)
-  for (j = 1; j * W <= ncol - W;) {
-    fgetcoliwg(fin, j, nrow, w64, ncol, W);
-
-#elif defined(BF2IOMODE_BCF)
   j = 1;
   ncol = W;
   size_t _ncol = 0;
   while ((_ncol = fgetcoliw64r(fin, j, nrow, w64, 0)) == W) {
     ncol += _ncol;
-#else
-#error UNDEFINED BEHAVIOUR
-#endif
     // Double-buffer instead of memcpy-snapshotting: pbwtPr->a and
     // pbwtPrRev->d are never read (divc only reads ppr->d and pprrev->a, see
     // divc/recover_div), so those two directions need no data at all, live
@@ -1202,20 +1067,10 @@ pbwtad **wapproxc_rrs(void *fin, size_t nrow, size_t ncol) { // ARS
 
 
   // LAST WINDOW
-#if defined(BF2IOMODE_BM)
-  j *= W;
-  fgetcolwgri(fin, j, nrow, w64, ncol, ncol - j);
-#elif defined(BF2IOMODE_ENC)
-  j *= W;
-  fgetcoliwg(fin, j, nrow, w64, ncol, W);
-#elif defined(BF2IOMODE_BCF)
   // no need to read here as it is already updated in failed condition
   // of the reading while
   ncol += _ncol;
   j *= W;
-#else
-#error UNDEFINED BEHAVIOUR
-#endif
   // last column needs special handling, since it is < W
   SWAP(pbwt, pbwtPr);
   SWAP(pbwtRev, pbwtPrRev);
@@ -1233,140 +1088,16 @@ pbwtad **wapproxc_rrs(void *fin, size_t nrow, size_t ncol) { // ARS
   return NULL;
 }
 
-pbwtad **swbapproxc_rrs(int fin, size_t nrow, size_t ncol) { // BARS
-  // Compute the bit-packed windows
-  uint64_t *w64 = malloc(nrow * sizeof *w64);
-  pbidx_t *aux = malloc(nrow * sizeof *aux);
-
-  pbwtad *pbwt = pbwtad_new(nrow);
-  pbwtad *pbwtPr = pbwtad_new(nrow);
-  pbwtad *pbwtRev = pbwtad_new(nrow);
-  pbwtad *pbwtPrRev = pbwtad_new(nrow);
-
-  sbfgetcolw64rn(fin, nrow, w64, ncol);
-  rrsort0(nrow, w64, pbwt->a, aux);
-  memcpy(pbwtPrRev->a, pbwtRev->a, nrow * sizeof *(pbwtRev->a));
-  memcpy(pbwtPrRev->d, pbwtRev->d, nrow * sizeof *(pbwtRev->d));
-  reversec(pbwt, pbwtRev, nrow);
-  divc0(nrow, w64, pbwt);
-  PDUMPR(W - 1, pbwt);
-  PDUMPR(W - 1, pbwtRev);
-
-  PDUMPR(W - 1, pbwtPr);
-  PDUMPR(W - 1, pbwtPrRev);
-
-  size_t j, k = 1;
-  (void)k;
-  for (j = 1; j * W <= ncol - W; j++) {
-    sbfgetcolw64rn(fin, nrow, w64, ncol);
-    memcpy(pbwtPr->a, pbwt->a, nrow * sizeof *(pbwt->a));
-    memcpy(pbwtPr->d, pbwt->d, nrow * sizeof *(pbwt->d));
-    rrsortx(nrow, w64, pbwt->a, aux);
-    memcpy(pbwtPrRev->a, pbwtRev->a, nrow * sizeof *(pbwtRev->a));
-    memcpy(pbwtPrRev->d, pbwtRev->d, nrow * sizeof *(pbwtRev->d));
-    reversec(pbwt, pbwtRev, nrow);
-    divc(nrow, w64, pbwt, pbwtPr, pbwtRev, pbwtPrRev, W);
-    PDUMPR(W * (j + 1) - 1, pbwt);
-    k++;
-  }
-
-  uint8_t *c0 = NULL;
-  j *= W;
-  sfgetcolwgri(fin, j, nrow, w64, ncol, ncol - j);
-
-  // last column needs special handling, since it is < W
-  memcpy(pbwtPr->a, pbwt->a, nrow * sizeof *(pbwt->a));
-  memcpy(pbwtPr->d, pbwt->d, nrow * sizeof *(pbwt->d));
-  rrsortx(nrow, w64, pbwt->a, aux);
-  memcpy(pbwtPrRev->a, pbwtRev->a, nrow * sizeof *(pbwtRev->a));
-  memcpy(pbwtPrRev->d, pbwtRev->d, nrow * sizeof *(pbwtRev->d));
-  reversec(pbwt, pbwtRev, nrow);
-  divc(nrow, w64, pbwt, pbwtPr, pbwtRev, pbwtPrRev, ncol - j);
-  PDUMPR(ncol - 1, pbwt);
-
-  PBWTAD_FREE(pbwt);
-  FREE(c0);
-  FREE(pbwt);
-  FREE(pbwtRev);
-  FREE(pbwtPr);
-  FREE(pbwtPrRev);
-  FREE(w64);
-  return NULL;
-}
-
-pbwtad **mwbapproxc_rrs(int fin, size_t nrow, size_t ncol) { // BARM
-  // Compute the bit-packed windows
-  uint64_t *pw = malloc(nrow * sizeof *pw);
-  pbidx_t *aux = malloc(nrow * sizeof *aux);
-
-  pbwtad *p0 = pbwtad_new(nrow);
-  pbwtad *p1 = pbwtad_new(nrow);
-  pbwtad *p0rev = pbwtad_new(nrow);
-  pbwtad *p1rev = pbwtad_new(nrow);
-  sbfgetcolw64rn_mmap(fin, nrow, pw, ncol);
-  rrsort0(nrow, pw, p0->a, aux);
-
-  reversec(p0, p0rev, nrow);
-  divc0(nrow, pw, p0);
-  PDUMPR(W - 1, p0);
-
-  size_t j;
-  for (j = 1; j * W <= ncol - W; j++) {
-    sbfgetcolw64rn_mmap(fin, nrow, pw, ncol); // read next window
-    memcpy(p1->a, p0->a,
-           nrow * sizeof *(p1->a)); // copy previous pbwt in P1 (a)
-    memcpy(p1->d, p0->d,
-           nrow * sizeof *(p1->d)); // copy previous pbwt in P1 (d)
-
-    rrsortx(nrow, pw, p0->a, aux); // radix sorting p0->a with auxiliary array
-    memcpy(p1rev->a, p0rev->a,
-           nrow * sizeof *(p0rev->a)); // copy previous pbwtReverse in P1rev (a)
-    memcpy(p1rev->d, p0rev->d,
-           nrow * sizeof *(p0rev->d)); // copy previous pbwtReverse in P1rev (d)
-    reversec(p0, p0rev, nrow); // computing reversec after sorting the new array
-                               // in P0 where P0[i] = P0rev[ P0->a[i] ]
-    divc(nrow, pw, p0, p1, p0rev, p1rev,
-         W); // compute divergence from p1 to p0, using also reverse arrays
-    PDUMPR(W * (j + 1) - 1, p1);
-  }
-  // same stuff for last window of size < W
-  uint8_t *c0 = NULL;
-  j *= W;
-  sfgetcolwgri(fin, j, nrow, pw, ncol, ncol - j);
-  memcpy(p1->a, p0->a, nrow * sizeof *(p1->a));
-  memcpy(p1->d, p0->d, nrow * sizeof *(p1->d));
-  rrsortx(nrow, pw, p0->a, aux);
-  memcpy(p1rev->a, p0rev->a, nrow * sizeof *(p1rev->a));
-  memcpy(p1rev->d, p0rev->d, nrow * sizeof *(p1rev->d));
-  reversec(p0, p0rev, nrow);
-  divc(nrow, pw, p0, p1, p0rev, p1rev, ncol - j);
-
-  PDUMPR(ncol - 1, p0);
-
-  PBWTAD_FREE(p0);
-  PBWTAD_FREE(p1);
-  PBWTAD_FREE(p0rev);
-  PBWTAD_FREE(p1rev);
-  FREE(c0);
-  FREE(pw);
-  FREE(aux);
-  return NULL;
-}
-
-#ifdef BF2IOMODE_BCF
 void wparc_match(mctx_t *ctx, void *fin, size_t nrow, size_t ncol);
-#endif
 
 /* parallel mixed-windows pbwt
  *
  */
 pbwtad **wparc_rrs(void *fin, size_t nrow, size_t ncol) { // PRS
-#ifdef BF2IOMODE_BCF
   if (MCTX) { /* selected once; the code below is the no-match path */
     wparc_match(MCTX, fin, nrow, ncol);
     return NULL;
   }
-#endif
   // NOTE: here it is necessary to keep in memory the entire windows
   pbwtad **pb0 = malloc(W * sizeof(pbwtad *));
   pbwtad **pb0rev = malloc(W * sizeof(pbwtad *));
@@ -1378,11 +1109,9 @@ pbwtad **wparc_rrs(void *fin, size_t nrow, size_t ncol) { // PRS
     p0->a[j] = j;
     p0->d[j] = 0;
   }
-#ifdef BF2IOMODE_BCF
   void *_tfin = fin;
   bcf_srs_t *_sr = iobcf_open(((bcf_srs_t *)fin)->readers[0].fname);
   fin = _sr;
-#endif
 
   /* Initial pass over columns 0..W-1, sequential. It stops at EOF: a panel
    * of N < W records must not read on (exit 24 in fgetcoli, the read after
@@ -1407,10 +1136,8 @@ pbwtad **wparc_rrs(void *fin, size_t nrow, size_t ncol) { // PRS
   }
   PBWTAD_FREE(p0);
 
-#ifdef BF2IOMODE_BCF
   iobcf_close(_sr);
   fin = _tfin;
-#endif
   if (n0 < W) { /* N < W: every column is done (and dumped) */
     for (size_t j = 0; j < n0; j++) {
       PBWTAD_FREE(pb0[j]);
@@ -1451,22 +1178,12 @@ pbwtad **wparc_rrs(void *fin, size_t nrow, size_t ncol) { // PRS
   size_t _ncol = 0;
   (void)_ncol;
   /* WPARC_FETCH(idx, buf): read window `idx` into `buf`; evaluates to 1 if a
-   * full window was obtained (so another round can run), 0 otherwise. This
-   * reproduces exactly the loop conditions of the two original backend
-   * variants (BM/ENC: bounded by the known `ncol`; BCF: EOF-driven). */
-#if defined(BF2IOMODE_BM) || defined(BF2IOMODE_ENC)
-#define WPARC_FETCH(idx, buf)                                                  \
-  (((idx) * W <= ncol - W)                                                     \
-       ? (fgetcoliw64r(fin, (idx), nrow, (buf), ncol), 1)                      \
-       : 0)
-#elif defined(BF2IOMODE_BCF)
+   * full window was obtained (so another round can run), 0 otherwise
+   * (EOF-driven: the column count is known only at the end of the file). */
   ncol = W;
 #define WPARC_FETCH(idx, buf)                                                  \
   ((_ncol = fgetcoliw64r(fin, (idx), nrow, (buf), 0)) == W ? (ncol += _ncol, 1)\
                                                           : 0)
-#else
-#error UNDEFINED BEHAVIOUR
-#endif
 
   int active = WPARC_FETCH(j, pwCur);
   int nxt_ok = 0;
@@ -1474,7 +1191,7 @@ pbwtad **wparc_rrs(void *fin, size_t nrow, size_t ncol) { // PRS
   /* One persistent team for the whole column loop (no team fork/join per
    * 64-column window, ~100k on a whole chromosome): each thread owns its
    * merge buffer and its radix `aux` for its whole lifetime, and the sort is
-   * rrsortx (one fused histogram pass) rather than rrsortx_noaux (eight). */
+   * rrsortx (one fused histogram pass) rather than an 8-pass radix sort. */
 #pragma omp parallel
   {
     uint64_t *w = malloc(nrow * sizeof *w);
@@ -1544,22 +1261,14 @@ pbwtad **wparc_rrs(void *fin, size_t nrow, size_t ncol) { // PRS
   pp0 = pb0[W - 1];
   pp1 = pb0[W - 2];
 
-#ifdef BF2IOMODE_BCF
   ncol += _ncol;
   size_t wix = 0;
-#endif
   for (j = j * W; j < ncol; j++) {
     // printf("entering last w at j %zu\n", j);
-#if defined(BF2IOMODE_BM) || defined(BF2IOMODE_ENC)
-    fgetcoli(fin, j, nrow, c0, ncol);
-#elif defined(BF2IOMODE_BCF)
     for (size_t _i = 0; _i < nrow; _i++) {
       c0[_i] = (pw1[_i] >> wix) & 0x1;
     }
     wix++;
-#else
-#error UNDEFINED BEHAVIOUR
-#endif
     cpbwtiLCP(nrow, j, c0, pp0, pp1);
     PDUMPR(j, pp1);
     SWAP(pp0, pp1);
@@ -1586,218 +1295,6 @@ pbwtad **wparc_rrs(void *fin, size_t nrow, size_t ncol) { // PRS
   return NULL;
 }
 
-pbwtad **sbwparc_rrs(int fin, size_t nrow, size_t ncol) {
-  // NOTE: everything is kept in memory
-  pbwtad **pb0 = malloc(W * sizeof(pbwtad *));
-  pbwtad **pb0rev = malloc(W * sizeof(pbwtad *));
-  pbwtad **pb1 = malloc(W * sizeof(pbwtad *));
-  pbwtad **pb1rev = malloc(W * sizeof(pbwtad *));
-
-  FILE *ffin = fdopen(fin, "r");
-  uint8_t *c0 = malloc(nrow * sizeof *c0);
-  pbwtad *p0 = pbwtad_new(nrow);
-  for (int j = 0; (size_t)j < nrow; j++) {
-    p0->a[j] = j;
-    p0->d[j] = 0;
-  }
-
-  // sbfgetcoln(fin, nrow, c0, ncol);
-  fgetcoli(ffin, 0, nrow, c0, ncol);
-  pb0[0] = cpbwt(nrow, c0, p0);
-  pb0rev[0] = p0;
-  PDUMP(0, pb0[0]);
-  // PBWTAD_FREE(p0);
-
-  for (int j = 1; j < W; j++) {
-    fgetcoli(ffin, j, nrow, c0, ncol);
-    pb0[j] = cpbwt(nrow, c0, pb0[j - 1]);
-    pb0rev[j] = pbwtad_new(nrow);
-    reversecprev(pb0[j], pb0[j - 1], pb0rev[j], nrow);
-    PDUMP(j, pb0[j]);
-  }
-
-  /* swapping div values with LCP for window computation */
-  for (int j = 0; j < W; j++) {
-    swapdiv(pb0[j], nrow, j);
-    swapdiv(pb0rev[j], nrow, j);
-  }
-
-  uint64_t *pw0 = malloc(nrow * sizeof *pw0);
-  uint64_t *pw1 = malloc(nrow * sizeof *pw1);
-  pbidx_t *aux = malloc(nrow * sizeof *aux);
-  sbfgetcolw64rn(fin, nrow, pw0, ncol);
-
-  // pb0 is now filled with computed values,
-  // to allow reusing I need to fill pb1 with empty values
-  for (int j = 0; j < W; j++) {
-    pb1[j] = pbwtad_new(nrow);
-    pb1rev[j] = pbwtad_new(nrow);
-  }
-
-  size_t j;
-
-  for (j = 1; j * W <= ncol - W; j++) {
-    sbfgetcolw64rn(fin, nrow, pw1, ncol);
-    pbwtad *ps = pb1[W - 1];
-    pbwtad *psrev = pb1rev[W - 1];
-    memcpy(ps->a, pb0[W - 1]->a, nrow * sizeof *(ps->a));
-    memcpy(ps->d, pb0[W - 1]->d, nrow * sizeof *(ps->d));
-    memcpy(psrev->a, pb0rev[W - 1]->a, nrow * sizeof *(ps->a));
-    memcpy(psrev->d, pb0rev[W - 1]->d, nrow * sizeof *(ps->d));
-    rrsortx(nrow, pw1, ps->a, aux);
-    reversec(ps, psrev, nrow);
-    divc(nrow, pw1, ps, pb0[W - 1], psrev, pb0rev[W - 1], W);
-
-#pragma omp parallel for shared(pw1, pw0, pb0, pb1, j)
-    for (size_t x = 1; x < W; x++) {
-      uint64_t *w = malloc(nrow * sizeof *w);
-      size_t J = W - 1;
-
-      wr64mrgsi(nrow, pw1, pw0, w, x);
-      pbwtad *ps = pb1[J - x];
-      pbwtad *psrev = pb1rev[J - x];
-      memcpy(ps->a, pb0[J - x]->a, nrow * sizeof *(ps->a));
-      memcpy(ps->d, pb0[J - x]->d, nrow * sizeof *(ps->d));
-      memcpy(psrev->a, pb0[J - x]->a, nrow * sizeof *(psrev->a));
-      memcpy(psrev->d, pb0rev[J - x]->a, nrow * sizeof *(psrev->d));
-      rrsortx_noaux(nrow, w, ps->a);
-      reversec(ps, psrev, nrow);
-      divc(nrow, w, ps, pb0[J - x], psrev, pb0rev[J - x], W);
-      FREE(w);
-    }
-    PDUMP_SEQ_OFFSETR(0, W, pb1, W * j);
-    SWAP(pw0, pw1);
-    SWAP(pb0, pb1);
-    SWAP(pb0rev, pb1rev);
-  }
-
-  pbwtad *pp0, *pp1;
-  pp0 = pb0[W - 1];
-  pp1 = pb0[W - 2];
-
-  for (j = j * W; j < ncol; j++) {
-    fgetcoli(ffin, j, nrow, c0, ncol);
-    cpbwtiLCP(nrow, j, c0, pp0, pp1);
-    PDUMPR(j, pp1);
-    SWAP(pp0, pp1);
-  }
-  for (int j = 0; j < W; j++) {
-    PBWTAD_FREE(pb0[j]);
-    PBWTAD_FREE(pb1[j]);
-  }
-  FREE(pb0);
-  FREE(pb1);
-  FREE(pw0);
-  FREE(aux);
-  FREE(c0);
-  return NULL;
-}
-
-pbwtad **mbwparc_rrs(int fin, size_t nrow, size_t ncol) { // BPRM
-  pbwtad **pb0 = malloc(W * sizeof(pbwtad *));
-  pbwtad **pb0rev = malloc(W * sizeof(pbwtad *));
-  pbwtad **pb1 = malloc(W * sizeof(pbwtad *));
-  pbwtad **pb1rev = malloc(W * sizeof(pbwtad *));
-
-  uint8_t *c0 = malloc(nrow * sizeof *c0);
-  pbwtad *p0 = pbwtad_new(nrow);
-  for (int j = 0; (size_t)j < nrow; j++) {
-    p0->a[j] = j;
-    p0->d[j] = 0;
-  }
-
-  FILE *ffin = fdopen(fin, "r");
-  fgetcoli(ffin, 0, nrow, c0, ncol);
-  pb0[0] = cpbwt(nrow, c0, p0);
-  pb0rev[0] = p0;
-  PDUMP(0, pb0[0]);
-
-  for (int j = 1; j < W; j++) {
-    fgetcoli(ffin, j, nrow, c0, ncol);
-    pb0[j] = cpbwt(nrow, c0, pb0[j - 1]);
-    pb0rev[j] = pbwtad_new(nrow);
-    reversecprev(pb0[j], pb0[j - 1], pb0rev[j], nrow);
-    PDUMP(j, pb0[j]);
-  }
-
-  /* swapping div values with LCP for window computation */
-  for (int j = 0; j < W; j++) {
-    swapdiv(pb0[j], nrow, j);
-    swapdiv(pb0rev[j], nrow, j);
-  }
-
-  uint64_t *pw0 = malloc(nrow * sizeof *pw0);
-  uint64_t *pw1 = malloc(nrow * sizeof *pw1);
-  pbidx_t *aux = malloc(nrow * sizeof *aux);
-  // bfgetcolw64rn(fin, nrow, pw0, ncol);
-  sbfgetcolw64rn_mmap(fin, nrow, pw0, ncol);
-
-  // pb0 is now filled with computed values,
-  // to allow reusing I need to fill pb1 with empty values
-  for (int j = 0; j < W; j++) {
-    pb1[j] = pbwtad_new(nrow);
-    pb1rev[j] = pbwtad_new(nrow);
-  }
-
-  size_t j;
-
-  for (j = 1; j * W <= ncol - W; j++) {
-    sbfgetcolw64rn_mmap(fin, nrow, pw1, ncol);
-    pbwtad *ps = pb1[W - 1];
-    pbwtad *psrev = pb1rev[W - 1];
-    memcpy(ps->a, pb0[W - 1]->a, nrow * sizeof *(ps->a));
-    memcpy(ps->d, pb0[W - 1]->d, nrow * sizeof *(ps->d));
-    memcpy(psrev->a, pb0rev[W - 1]->a, nrow * sizeof *(ps->a));
-    memcpy(psrev->d, pb0rev[W - 1]->d, nrow * sizeof *(ps->d));
-    rrsortx(nrow, pw1, ps->a, aux);
-    reversec(ps, psrev, nrow);
-    divc(nrow, pw1, ps, pb0[W - 1], psrev, pb0rev[W - 1], W);
-
-#pragma omp parallel for shared(pw1, pw0, pb0, pb1, j)
-    for (size_t x = 1; x < W; x++) {
-      uint64_t *w = malloc(nrow * sizeof *w);
-      size_t J = W - 1;
-
-      wr64mrgsi(nrow, pw1, pw0, w, x);
-      pbwtad *ps = pb1[J - x];
-      pbwtad *psrev = pb1rev[J - x];
-      memcpy(ps->a, pb0[J - x]->a, nrow * sizeof *(ps->a));
-      memcpy(ps->d, pb0[J - x]->d, nrow * sizeof *(ps->d));
-      memcpy(psrev->a, pb0[J - x]->a, nrow * sizeof *(psrev->a));
-      memcpy(psrev->d, pb0rev[J - x]->a, nrow * sizeof *(psrev->d));
-      rrsortx_noaux(nrow, w, ps->a);
-      reversec(ps, psrev, nrow);
-      divc(nrow, w, ps, pb0[J - x], psrev, pb0rev[J - x], W);
-      FREE(w);
-    }
-    PDUMP_SEQ_OFFSETR(0, W, pb1, W * j);
-    SWAP(pw0, pw1);
-    SWAP(pb0, pb1);
-    SWAP(pb0rev, pb1rev);
-  }
-
-  pbwtad *pp0, *pp1;
-  pp0 = pb0[W - 1];
-  pp1 = pb0[W - 2];
-
-  for (j = j * W; j < ncol; j++) {
-    fgetcoli(ffin, j, nrow, c0, ncol);
-    cpbwtiLCP(nrow, j, c0, pp0, pp1);
-    PDUMPR(j, pp1);
-    SWAP(pp0, pp1);
-  }
-  for (int j = 0; j < W; j++) {
-    PBWTAD_FREE(pb0[j]);
-    PBWTAD_FREE(pb1[j]);
-  }
-  FREE(pb0);
-  FREE(pb1);
-  FREE(pw0);
-  FREE(aux);
-  FREE(c0);
-  return NULL;
-}
-
 /* Staggered-parallel PBWT (SPR).
  *
  * Lane `l` at round `r` consumes the W columns [l + rW, l + rW + W). Across
@@ -1811,24 +1308,20 @@ pbwtad **mbwparc_rrs(int fin, size_t nrow, size_t ncol) { // BPRM
  * Window for lane `l` at round `r` starts at column rW + l:
  *   l == 0 : block r as-is                          (pwCur)
  *   l >= 1 : wr64mrgsi(pwNext=block r+1, pwPrev=block r, shift W-l)
- * which is bit-for-bit the packing of a private per-lane fgetcolwgri read.
+ * which is bit-for-bit the packing of the W columns starting at rW + l.
  *
  * Because a lane is not pinned to a thread, its carried state is per LANE:
  * pb[l] and pbrev[l]. pt1/pt1rev are per-thread — they are only a
  * one-iteration snapshot of the previous state consumed by divc().
  */
-#ifdef BF2IOMODE_BCF
 void wstagparc_match(mctx_t *ctx, char *fpath, size_t nrow);
-#endif
 
 pbwtad **wstagparc_rrs(char *fpath, size_t nrow, size_t ncol) { // SPR
-#if defined(BF2IOMODE_BCF)
   if (MCTX) { /* selected once; the code below is the no-match path */
     wstagparc_match(MCTX, fpath, nrow);
     return NULL;
   }
   ncol = W;
-#endif
 
   /* pb[0..W-1] are the lane states (pb[l] seeded with the PBWT after columns
    * 0..l-1); pb[W] is only the tail of the prologue's cpbwti chain and is not
@@ -1847,18 +1340,8 @@ pbwtad **wstagparc_rrs(char *fpath, size_t nrow, size_t ncol) { // SPR
     pb[0]->d[i] = 0;
   }
 
-#ifdef BF2IOMODE_BCF
   bcf_srs_t *_pr = iobcf_open(fpath);
   void *fin = _pr;
-#elif defined(BF2IOMODE_BM) || defined(BF2IOMODE_ENC)
-  FILE *fin = fopen(fpath, "r");
-  if (!fin) {
-    perror("[spr]");
-    exit(32);
-  }
-#else
-#error UNDEFINED BEHAVIOUR
-#endif
 
   /* Prologue over columns 0..W-1 (pb[j+1] = state after column j). It stops
    * at EOF: a panel of N < W records must not read on (exit 24 in fgetcoli,
@@ -1877,11 +1360,7 @@ pbwtad **wstagparc_rrs(char *fpath, size_t nrow, size_t ncol) { // SPR
   }
   FREE(c0);
   if (n0 < W) { /* N < W: every column is done (and dumped) */
-#ifdef BF2IOMODE_BCF
     iobcf_close(_pr);
-#else
-    fclose(fin);
-#endif
     for (int j = 0; j < W + 1; j++)
       PBWTAD_FREE(pb[j]);
     for (int j = 0; j < W; j++)
@@ -1894,32 +1373,19 @@ pbwtad **wstagparc_rrs(char *fpath, size_t nrow, size_t ncol) { // SPR
     swapdiv(pb[j], nrow, j - 1);
   }
 
-#ifdef BF2IOMODE_BCF
   /* The prologue consumed columns 0..W-1 from _pr, but the window scan has to
    * start again at block 0, so it gets a fresh reader — exactly ONE for the
    * whole run. */
   iobcf_close(_pr);
   bcf_srs_t *_sr = iobcf_open(fpath);
   fin = _sr;
-#endif
 
   /* STAG_FETCH(idx, buf): read block `idx` (columns [idx*W, idx*W+W)) into
    * `buf`, returning how many columns were actually available (W for a full
    * block, less at EOF). Mirrors wparc_rrs's WPARC_FETCH but has to return the
    * *count*, not a boolean: at the last round lanes 1..k still have a complete
    * window when the trailing block holds only k columns. */
-#if defined(BF2IOMODE_BM) || defined(BF2IOMODE_ENC)
-  /* NOTE: unreachable in the BM binary (BM `stagpar` dispatches to
-   * swstagparc_rrs/mwstagparc_rrs); kept compiling only. Full blocks only —
-   * the BM readers have no partial-window/EOF signal to key off. */
-#define STAG_FETCH(idx, buf)                                                   \
-  ((((idx) + 1) * W <= ncol) ? (fgetcoliw64r(fin, (idx), nrow, (buf), ncol), W)\
-                             : 0)
-#elif defined(BF2IOMODE_BCF)
 #define STAG_FETCH(idx, buf) ((int)fgetcoliw64r(fin, (idx), nrow, (buf), 0))
-#else
-#error UNDEFINED BEHAVIOUR
-#endif
 
   /* Three window buffers rotated once per round: pwCur = block r,
    * pwNext = block r+1 (both consumed by this round's lanes), pwSpare = the
@@ -2016,11 +1482,7 @@ pbwtad **wstagparc_rrs(char *fpath, size_t nrow, size_t ncol) { // SPR
   }
 #undef STAG_FETCH
 
-#ifdef BF2IOMODE_BCF
   iobcf_close(_sr);
-#else
-  fclose(fin);
-#endif
 
   for (int j = 0; j < W + 1; j++) {
     PBWTAD_FREE(pb[j]);
@@ -2038,226 +1500,6 @@ pbwtad **wstagparc_rrs(char *fpath, size_t nrow, size_t ncol) { // SPR
   return NULL;
 }
 
-pbwtad **swstagparc_rrs(char *fpath, size_t nrow, size_t ncol) { // SPRS
-#if defined(BF2IOMODE_BCF)
-  fprintf(stderr, "Not valid version for BCF/VCF\n");
-  exit(3);
-#endif
-
-  pbwtad **pb = malloc((W + 1) * sizeof(pbwtad *));
-  pbwtad *pbprev = pbwtad_new(nrow);
-  (void)pbprev;
-
-  for (int j = 0; j < W + 1; j++) {
-    pb[j] = pbwtad_new(nrow);
-  }
-  for (size_t i = 0; i < nrow; i++) {
-    pb[0]->a[i] = i;
-    pb[0]->d[i] = 0;
-  }
-
-  FILE *fin = fopen(fpath, "r");
-  if (!fin) {
-    perror("[spr]");
-    exit(32);
-  }
-
-  uint8_t *c0 = malloc(nrow * sizeof *c0);
-  fgetcoli(fin, 0, nrow, c0, ncol);
-  cpbwti(nrow, c0, pb[0], pb[1]);
-
-  for (size_t j = 1; j < W; j++) {
-    fgetcoli(fin, j, nrow, c0, ncol);
-    cpbwti(nrow, c0, pb[j], pb[j + 1]);
-    PDUMP(j, pb[j + 1]);
-  }
-  for (size_t j = 0; j < W; j++) {
-    swapdiv(pb[j], nrow, j - 1);
-  }
-
-#pragma omp parallel
-  {
-
-    int fd = open(fpath, O_RDONLY);
-
-    size_t tid = omp_get_thread_num();
-    size_t nthreads = omp_get_num_threads();
-
-    size_t base = W / nthreads;
-    size_t rem = W % nthreads;
-
-    size_t start = tid * base + (tid < rem ? tid : rem);
-    size_t count = base + (tid < rem ? 1 : 0);
-    pbwtad *pt0 = pbwtad_new(nrow);
-    pbwtad *pt0rev = pbwtad_new(nrow);
-    pbwtad *pt1 = pbwtad_new(nrow);
-    pbwtad *pt1rev = pbwtad_new(nrow);
-    pbidx_t *aux = malloc(nrow * sizeof *aux);
-    uint64_t *pw = malloc(nrow * sizeof *pw);
-
-    for (size_t offset = 0; offset < count; offset++) {
-      size_t lane = start + offset;
-      memcpy(pt0->a, pb[lane]->a, nrow * sizeof *(pb[lane]->a));
-      memcpy(pt0->d, pb[lane]->d, nrow * sizeof *(pb[lane]->d));
-      reversec(pt0, pt0rev, nrow);
-
-      for (size_t j = lane; j + W <= ncol; j += W) {
-        spfgetcolwgri(fd, j, nrow, pw, ncol, W);
-        memcpy(pt1->a, pt0->a, nrow * sizeof *(pt0->a));
-        memcpy(pt1->d, pt0->d, nrow * sizeof *(pt0->d));
-        memcpy(pt1rev->a, pt0rev->a, nrow * sizeof *(pt0rev->a));
-        memcpy(pt1rev->d, pt0rev->d, nrow * sizeof *(pt0rev->d));
-
-        rrsortx(nrow, pw, pt0->a, aux);
-        reversec(pt0, pt0rev, nrow);
-        divc(nrow, pw, pt0, pt1, pt0rev, pt1rev, W);
-
-#ifdef DBDUMP
-#pragma omp critical
-        {
-          PDUMPR(j + W - 1, pt0);
-        }
-#endif
-      }
-    }
-
-    PBWTAD_FREE(pt0);
-    PBWTAD_FREE(pt1);
-    PBWTAD_FREE(pt0rev);
-    PBWTAD_FREE(pt1rev);
-    FREE(pt0);
-    FREE(pt1);
-    FREE(pt0rev);
-    FREE(pt1rev);
-    FREE(aux);
-    FREE(pw);
-  }
-  FREE(c0);
-  return pb;
-}
-
-pbwtad **mwstagparc_rrs(char *fpath, size_t nrow, size_t ncol) { // SPRM
-#if defined(BF2IOMODE_BCF)
-  fprintf(stderr, "Not valid version for BCF/VCF\n");
-  exit(3);
-#endif
-
-  pbwtad **pb = malloc((W + 1) * sizeof(pbwtad *));
-  pbwtad *pbprev = pbwtad_new(nrow);
-  (void)pbprev;
-
-  for (int j = 0; j < W + 1; j++) {
-    pb[j] = pbwtad_new(nrow);
-  }
-  for (size_t i = 0; i < nrow; i++) {
-    pb[0]->a[i] = i;
-    pb[0]->d[i] = 0;
-  }
-
-  FILE *fin = fopen(fpath, "r");
-  if (!fin) {
-    perror("[spr]");
-    exit(32);
-  }
-
-  uint8_t *c0 = malloc(nrow * sizeof *c0);
-  fgetcoli(fin, 0, nrow, c0, ncol);
-  cpbwti(nrow, c0, pb[0], pb[1]);
-  // PDUMP(0, pb[1]);
-
-  for (size_t j = 1; j < W; j++) {
-    fgetcoli(fin, j, nrow, c0, ncol);
-    cpbwti(nrow, c0, pb[j], pb[j + 1]);
-    PDUMP(j, pb[j + 1]);
-  }
-  for (size_t j = 0; j < W; j++) {
-    swapdiv(pb[j], nrow, j - 1);
-  }
-
-  int fd = open(fpath, O_RDONLY);
-  if (fd < 0) {
-    perror("open");
-    exit(EXIT_FAILURE);
-  }
-  struct stat st;
-  if (fstat(fd, &st) < 0) {
-    perror("fstat");
-    exit(EXIT_FAILURE);
-  }
-  if (st.st_size == 0) {
-    fprintf(stderr, "Error: File is empty\n");
-    close(fd);
-    exit(EXIT_FAILURE);
-  }
-
-  static uint8_t *fdmm = NULL;
-  fdmm = mmap(NULL, st.st_size, PROT_READ, __MMAP_FLAGS, fd, 0);
-  if (fdmm == MAP_FAILED) {
-    perror("mmap");
-    exit(EXIT_FAILURE);
-  }
-  close(fd);
-
-#pragma omp parallel
-  {
-    size_t tid = omp_get_thread_num();
-    size_t nthreads = omp_get_num_threads();
-
-    size_t base = W / nthreads;
-    size_t rem = W % nthreads;
-
-    size_t start = tid * base + (tid < rem ? tid : rem);
-    size_t count = base + (tid < rem ? 1 : 0);
-    pbwtad *pt0 = pbwtad_new(nrow);
-    pbwtad *pt0rev = pbwtad_new(nrow);
-    pbwtad *pt1 = pbwtad_new(nrow);
-    pbwtad *pt1rev = pbwtad_new(nrow);
-    pbidx_t *aux = malloc(nrow * sizeof *aux);
-    uint64_t *pw = malloc(nrow * sizeof *pw);
-
-    for (size_t offset = 0; offset < count; offset++) {
-      size_t lane = start + offset;
-      memcpy(pt0->a, pb[lane]->a, nrow * sizeof *(pb[lane]->a));
-      memcpy(pt0->d, pb[lane]->d, nrow * sizeof *(pb[lane]->d));
-      reversec(pt0, pt0rev, nrow);
-
-      for (size_t j = lane; j + W <= ncol; j += W) {
-
-        fgetcolwgri_mmap(fdmm, j, nrow, pw, ncol, W);
-        memcpy(pt1->a, pt0->a, nrow * sizeof *(pt0->a));
-        memcpy(pt1->d, pt0->d, nrow * sizeof *(pt0->d));
-        memcpy(pt1rev->a, pt0rev->a, nrow * sizeof *(pt0rev->a));
-        memcpy(pt1rev->d, pt0rev->d, nrow * sizeof *(pt0rev->d));
-
-        rrsortx(nrow, pw, pt0->a, aux);
-        reversec(pt0, pt0rev, nrow);
-        divc(nrow, pw, pt0, pt1, pt0rev, pt1rev, W);
-
-#ifdef DBDUMP
-#pragma omp critical
-        {
-          PDUMPR(j + W - 1, pt0);
-        }
-#endif
-      }
-    }
-
-    PBWTAD_FREE(pt0);
-    PBWTAD_FREE(pt1);
-    PBWTAD_FREE(pt0rev);
-    PBWTAD_FREE(pt1rev);
-    FREE(pt0);
-    FREE(pt1);
-    FREE(pt0rev);
-    FREE(pt1rev);
-    FREE(aux);
-    FREE(pw);
-  }
-  FREE(c0);
-  return pb;
-}
-
-#ifdef BF2IOMODE_BCF
 /* wparc_rrs with match scanning (-L/-S).  The PBWT computation is the same as
  * wparc_rrs (same calls, same order); the scans only read the states.
  *  - Initial 64 columns (S-form, sequential): column j is scanned with the
@@ -2751,9 +1993,7 @@ done:
   FREE(slots);
   mslot_free(&s0);
 }
-#endif
 
-#ifdef BF2IOMODE_BCF
 /* ---- fillpar --------------------------------------------------------------
  *
  * One chain gives the exact PBWT state at every 64-column boundary (the fused
@@ -4485,9 +3725,7 @@ pbwtad **fillparc(void *fin, size_t nrow, size_t ncol) {
   fp2_drive(MCTX, fin, nrow);
   return NULL;
 }
-#endif
 
-#if defined(BF2IOMODE_BCF)
 /* fillpar -t P on the htslib path: T team threads
  * and N = P - T htslib decompression threads.  The model per 64-column window
  * is wall ~= max(R, C, I / N, (R + C + F) / T) (R framing, C chain, F pack +
@@ -4530,22 +3768,13 @@ static void fp_split(int P, size_t nrow, int *T, int *N) {
   }
   *N = P - *T;
 }
-#endif
 
 #ifndef FP_PBWT_VERSION
 #define FP_PBWT_VERSION "unknown"
 #endif
-#if defined(BF2IOMODE_BM)
-#define FP_PBWT_NAME "fp-pbwt-bm"
-#else
-#define FP_PBWT_NAME "fp-pbwt-bcf"
-#endif
+#define FP_PBWT_NAME "fp-pbwt"
 
 int main(int argc, char *argv[]) {
-#if defined(BF2IOMODE_BM)
-  static const char _usage_args_[] =
-      "[linear|sample|blockpar|stagpar]-[syscall|mmap] FILE [DUMP]\n";
-#elif defined(BF2IOMODE_BCF)
   static const char _usage_args_[] =
       "[-L LEN | -S] [-q QUERY] [-o OUT] [-c] [-u] [-w] [-@ N] [-t P] [--htslib-read] "
       "[sampled|linear|blockpar|stagpar|fillpar] FILE [DUMP]\n"
@@ -4590,7 +3819,6 @@ int main(int argc, char *argv[]) {
       "  -L/-S/-q need mode linear, blockpar, stagpar or fillpar; threads come "
       "from "
       "OMP_NUM_THREADS\n";
-#endif
   if (argc == 2 && strcmp(argv[1], "--version") == 0) {
     printf("%s %s\n", FP_PBWT_NAME, FP_PBWT_VERSION);
     return EXIT_SUCCESS;
@@ -4599,31 +3827,18 @@ int main(int argc, char *argv[]) {
     printf("Usage: %s %s", argv[0], _usage_args_);
     return EXIT_SUCCESS;
   }
-#if defined(BF2IOMODE_BCF)
   mctx_t mctx;
   if (match_parse_args(&argc, &argv, &mctx) != 0)
     return EXIT_FAILURE;
-#endif
   if (argc < 2) { /* no arguments: only the usage */
     fprintf(stderr, "Usage: %s %s", argv[0], _usage_args_);
     return EXIT_FAILURE;
   }
-#if defined(BF2IOMODE_BM)
-  if (strcmp(argv[1], "linear-syscall") == 0) {
-  } else if (strcmp(argv[1], "linear-mmap") == 0) {
-  } else if (strcmp(argv[1], "sample-syscall") == 0) {
-  } else if (strcmp(argv[1], "sample-mmap") == 0) {
-  } else if (strcmp(argv[1], "blockpar-syscall") == 0) {
-  } else if (strcmp(argv[1], "blockpar-mmap") == 0) {
-  } else if (strcmp(argv[1], "stagpar-syscall") == 0) {
-  } else if (strcmp(argv[1], "stagpar-mmap") == 0) {
-#elif defined(BF2IOMODE_BCF)
   if (strcmp(argv[1], "linear") == 0) {
   } else if (strcmp(argv[1], "sampled") == 0) {
   } else if (strcmp(argv[1], "blockpar") == 0) {
   } else if (strcmp(argv[1], "stagpar") == 0) {
   } else if (strcmp(argv[1], "fillpar") == 0) {
-#endif
   } else {
     fprintf(stderr, "Wrong mode \"%s\"\nUsage: %s %s", argv[1], argv[0],
             _usage_args_);
@@ -4648,14 +3863,6 @@ int main(int argc, char *argv[]) {
     }
     DO_DUMP = 1;
   }
-#if defined(BF2IOMODE_BM) || defined(BF2IOMODE_ENC)
-  FILE *fin = fopen(argv[2], "r");
-  int fd = open(argv[2], O_RDONLY);
-  if (!fin) {
-    perror("[main]");
-    return EXIT_FAILURE;
-  }
-#elif defined(BF2IOMODE_BCF)
   if (mctx.tbudget && strcmp(argv[1], "fillpar") != 0) {
     fprintf(stderr, "fp-pbwt: -t is for mode \"fillpar\" only (the other modes "
                     "take OMP_NUM_THREADS)\n");
@@ -4705,12 +3912,7 @@ int main(int argc, char *argv[]) {
   if (mctx.qpath) /* rows 0..Mp-1 panel, Mp..R-1 queries */
     mctx.npanel = (pbidx_t)(2 * bcf_hdr_nsamples(sr->readers[0].header));
 
-  int fd = -1;
-  (void)fd;
   void *fin = sr;
-#else
-#error BF2IOMODE is not specified
-#endif
 
   size_t nrow, ncol;
   TRACE(fgetrc(fin, &nrow, &ncol));
@@ -4727,31 +3929,11 @@ int main(int argc, char *argv[]) {
   }
   pbwtad **r;
 
-#if defined(BF2IOMODE_BCF)
   if (match_validate(&mctx, argv[1], DO_DUMP) != 0 ||
       match_open(&mctx, nrow) != 0)
     return EXIT_FAILURE;
   MCTX = mctx.algo != MATCH_NONE ? &mctx : NULL;
-#endif
 
-#if defined(BF2IOMODE_BM)
-  if (strcmp(argv[1], "linear-syscall") == 0) {
-    TRACE(sblinc(fd, nrow, ncol), r);
-  } else if (strcmp(argv[1], "linear-mmap") == 0) {
-    TRACE(mblinc(fd, nrow, ncol), r);
-  } else if (strcmp(argv[1], "sample-syscall") == 0) {
-    TRACE(swbapproxc_rrs(fd, nrow, ncol), r);
-  } else if (strcmp(argv[1], "sample-mmap") == 0) {
-    TRACE(mwbapproxc_rrs(fd, nrow, ncol), r);
-  } else if (strcmp(argv[1], "blockpar-syscall") == 0) {
-    TRACE(sbwparc_rrs(fd, nrow, ncol), r);
-  } else if (strcmp(argv[1], "blockpar-mmap") == 0) {
-    TRACE(mbwparc_rrs(fd, nrow, ncol), r);
-  } else if (strcmp(argv[1], "stagpar-syscall") == 0) {
-    TRACE(swstagparc_rrs(argv[2], nrow, ncol), r);
-  } else if (strcmp(argv[1], "stagpar-mmap") == 0) {
-    TRACE(mwstagparc_rrs(argv[2], nrow, ncol), r);
-#elif defined(BF2IOMODE_BCF)
   if (strcmp(argv[1], "linear") == 0) {
     TRACE(linc(fin, nrow, ncol), r);
   } else if (strcmp(argv[1], "sampled") == 0) {
@@ -4762,13 +3944,10 @@ int main(int argc, char *argv[]) {
     TRACE(wstagparc_rrs(argv[2], nrow, ncol), r);
   } else if (strcmp(argv[1], "fillpar") == 0) {
     TRACE(fillparc(fin, nrow, ncol), r);
-#endif
   }
   (void)r;
-#if defined(BF2IOMODE_BCF)
   iobcf_close(sr);
   if (match_close(&mctx) != 0)
     return EXIT_FAILURE;
-#endif
   return EXIT_SUCCESS;
 }

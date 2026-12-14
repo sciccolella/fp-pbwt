@@ -1,6 +1,6 @@
 # Examples
 
-Tiny inputs and the expected outputs of `fp-pbwt-bcf`, to check an installation in a second.
+Tiny inputs and the expected outputs of `fp-pbwt`, to check an installation in a second.
 
 | file | content |
 |---|---|

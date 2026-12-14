@@ -176,9 +176,9 @@ build_cmd() {   # build_cmd ID -> ENVV, CMD   (@OUT@ = output placeholder of the
   IFS=';' read -r d1 d2 <<< "${CV[$id,depends]}"
   ENVV=(); CMD=()
   case $tool/$ph in
-    fp-pbwt/query)    CMD=(env -u OMP_NUM_THREADS -u OMP_PROC_BIND -u OMP_PLACES "$FP_BIN_BCF" -t "$P" -q "$qf")
+    fp-pbwt/query)    CMD=(env -u OMP_NUM_THREADS -u OMP_PROC_BIND -u OMP_PLACES "$FP_BIN" -t "$P" -q "$qf")
                       if [ -n "$L" ]; then CMD+=(-L "$L"); else CMD+=(-S); fi; CMD+=("$mode" "$panel");;
-    fp-pbwt/internal) CMD=(env -u OMP_NUM_THREADS -u OMP_PROC_BIND -u OMP_PLACES "$FP_BIN_BCF" -t "$P")
+    fp-pbwt/internal) CMD=(env -u OMP_NUM_THREADS -u OMP_PROC_BIND -u OMP_PLACES "$FP_BIN" -t "$P")
                       if [ -n "$L" ]; then CMD+=(-L "$L"); else CMD+=(-S); fi; CMD+=("$mode" "$panel");;
     # Durbin's pbwt: -matchDynamic reads a .pbwt query, so the panel and every query set are converted first (cells index, conv)
     pbwt/index)       CMD=("$FP_BIN_PBWT" -readVcfGT "$panel" -write "$prod");;
@@ -378,8 +378,8 @@ write_env() {   # everything needed to interpret the numbers, one file per start
     echo "--- free -h"; free -h
     echo "--- filesystem of the data and run directories"; df -hT "$FP_DATA" "$OUT" 2>&1 | cat
     echo "--- sha256 of the binaries"
-    for b in "$FP_BIN_BCF" "$FP_BIN_PBWT" "$FP_BIN_MUPBWT" "$FP_BIN_PP" "$FP_BIN_SYL" "$FP_BIN_XLSUM" "$FP_BIN_BCFTOOLS"; do [ -f "$b" ] && sha256sum "$b"; done
-    echo "--- versions"; "$FP_BIN_BCF" --version 2>&1 | head -1
+    for b in "$FP_BIN" "$FP_BIN_PBWT" "$FP_BIN_MUPBWT" "$FP_BIN_PP" "$FP_BIN_SYL" "$FP_BIN_XLSUM" "$FP_BIN_BCFTOOLS"; do [ -f "$b" ] && sha256sum "$b"; done
+    echo "--- versions"; "$FP_BIN" --version 2>&1 | head -1
     [ -f "$FP_TOOLS/bin/BUILD_INFO.txt" ] && cat "$FP_TOOLS/bin/BUILD_INFO.txt"
     echo "--- sha256 of the cell table and the driver"; sha256sum "$CELLS" "$0"
   } > "$OUT/env.txt.$$" 2>&1
@@ -390,7 +390,7 @@ write_env() {   # everything needed to interpret the numbers, one file per start
 if [ "$FP_MAXMEM_GB" -gt 0 ] 2>/dev/null && command -v prlimit > /dev/null 2>&1; then
   FP_MEMLIMIT_CMD="prlimit --as=$((FP_MAXMEM_GB * 1073741824)) --"
 fi
-[ "$DRY" = 1 ] || for b in "$FP_BIN_BCF"; do [ -x "$b" ] || { echo "missing binary $b (make; bash tools/build.sh)" >&2; exit 2; }; done
+[ "$DRY" = 1 ] || for b in "$FP_BIN"; do [ -x "$b" ] || { echo "missing binary $b (make; bash tools/build.sh)" >&2; exit 2; }; done
 PASSES="c $(seq -s ' ' 1 "$REPS")"
 echo "== run_cells $(date) profile=${PROFILE:-custom} cells=$CELLS reps=$REPS dry=$DRY load $(cut -d' ' -f1-3 /proc/loadavg)"
 [ "$DRY" = 1 ] || write_env

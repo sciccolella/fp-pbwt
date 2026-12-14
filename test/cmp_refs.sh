@@ -1,5 +1,5 @@
 #!/bin/bash
-# Optional: cross-tool comparison of within-panel matches: fp-pbwt-bcf (linear/blockpar/stagpar/fillpar) vs Durbin's
+# Optional: cross-tool comparison of within-panel matches: fp-pbwt (linear/blockpar/stagpar/fillpar) vs Durbin's
 # `pbwt` (-maxWithin / -longWithin) and `parallel_pbwt` (`app`), both built from the unmodified upstream sources.
 # Not part of `make test`.  Normalization: long matches -> unordered pairs (min,max); setmax -> ordered.
 # Records are sorted and diffed with comm, so this scales to millions of lines.
@@ -9,7 +9,7 @@
 #        (pp<N> = parallel_pbwt with N threads; it writes OUT for -t 1 and OUT_<i> otherwise, both are concatenated)
 # env:   PBWT=path       Durbin's pbwt binary (needed for the tool `pbwt`)
 #        PP=path         parallel_pbwt `app` binary (needed for the tools pp<N>)
-#        BIN=path        fp-pbwt-bcf (default ./fp-pbwt-bcf of this repo)
+#        BIN=path        fp-pbwt (default ./fp-pbwt of this repo)
 #        OURS=mode       fp-pbwt mode used as the baseline (default linear)
 #        WORK=dir        temporary files (default $TEST_WORK/cmp_refs)       KEEP=1 keeps the files
 #        LIMITRAM=cmd    optional prefix for every tool run, e.g. "limitram 16G" or "prlimit --as=17179869184"
@@ -19,7 +19,7 @@
 # for them is therefore expected at L > 0, "extra vs ours" must be 0.
 set -u
 . "$(dirname "$0")/common.sh"
-BIN="${BIN:-$REPO/fp-pbwt-bcf}"
+BIN="${BIN:-$REPO/fp-pbwt}"
 PBWT="${PBWT:-}"; PP="${PP:-}"; LR="${LIMITRAM:-}"; SM="${SORT_MEM:-2G}"
 [ $# -ge 3 ] || { sed -n '2,/^set -u/{/^set -u/!s/^# \{0,1\}//p}' "$0"; exit 2; }
 WORK=${WORK:-$TEST_WORK/cmp_refs}; mkdir -p "$WORK"; export TMPDIR=$WORK LC_ALL=C

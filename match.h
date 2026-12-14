@@ -4,7 +4,7 @@
 
 /*
  * Within-panel match reporting (Durbin 2014, Algorithms 3 and 4) for
- * fp-pbwt-bcf.  Compiled into the BCF binary only.
+ * fp-pbwt.
  *
  *   -L LEN : Algorithm 3, every pairwise maximal match of length >= LEN
  *   -S     : Algorithm 4, set-maximal matches (ordered pairs, as in `pbwt`)

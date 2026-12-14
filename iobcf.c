@@ -26,10 +26,6 @@ static void *iobcf_chk(void *p, size_t n, const char *what) {
   return p;
 }
 
-#ifndef IOBCF_UNUSED_EXITCODE
-#define IOBCF_UNUSED_EXITCODE 3
-#endif
-
 #define IOBCF_ASSUME_WELLFORMED
 #ifndef IOBCF_ASSUME_WELLFORMED
 #define IOBCF_WELLFORMED_CHECK(ptr)                                            \
@@ -70,10 +66,9 @@ static void *iobcf_chk(void *p, size_t n, const char *what) {
  * iobcf_open() also opens the query file (own bcf_srs_t, streaming, own -@
  * pool of the same size) and registers the pair here; iobcf_close() destroys
  * both.  The readers that serve the match/no-match drivers (fgetcoli,
- * iobcf_read_window behind fgetcoliw*r / fgetcoliwgr) then step both files
+ * iobcf_read_window behind fgetcoliw64r) then step both files
  * by one record at a time: panel GT into row[0, np), query GT into
  * row[np, np + nq), after checking that the two records are the same site.
- * Every other record reader aborts when a query is set.
  *
  * Registry: a few slots (at most two readers are open at a time today: main's
  * and a driver's prologue/scan reader), keyed by the panel reader.  Opens and
@@ -139,8 +134,8 @@ void fgetrc(void *fd, size_t *nr, size_t *nc) {
  * detect any byte outside {0, 1} (the fused int8 decode, iobcf_pack_bitrow)
  * and leave for a fallback; the checks below run only in those fallbacks and
  * in the decode branch for non-int8 / non-diploid encodings.  Not covered:
- * the byte-per-haplotype readers of the non-window modes (fgetcoli /
- * bfgetcoln: linear, blockpar, stagpar without -q, int8 diploid records),
+ * the byte-per-haplotype reader of the non-window modes (fgetcoli:
+ * linear, blockpar, stagpar without -q, int8 diploid records),
  * whose decode loop has no such test; adding one would cost a compare per
  * haplotype there, so they do not check (see README). */
 static void __attribute__((noreturn, cold, noinline))
@@ -206,8 +201,8 @@ iobcf_gt_strict(bcf_hdr_t *hdr, bcf1_t *line, const uint8_t *row, size_t n,
 //
 // The GT format tag id is cached across calls (thread-local) to avoid the
 // per-call khash string lookup overhead of bcf_get_fmt(). The cache is
-// invalidated if the header pointer changes (which happens when fgetcolwgri
-// re-opens a BCF file).
+// invalidated if the header pointer changes (which happens when another
+// reader is opened, e.g. by blockpar and stagpar).
 //
 // This fast path is only taken for the common case: biallelic, diploid,
 // BCF_BT_INT8-encoded GT (which is what typical phase3-scale panels with a
@@ -263,11 +258,12 @@ bcf_decode_gt_fmt(bcf_hdr_t *hdr, bcf1_t *line, bcf_fmt_t *fmt, size_t n,
 static inline void bcf_decode_gt_row(bcf_hdr_t *hdr, bcf1_t *line, size_t n,
                                       uint8_t *restrict out) {
   // Cached GT format tag id; invalidated if header pointer changes.
-  // Thread-local because fgetcolwgri calls this concurrently from stagpar lanes.
+  // Thread-local because fillpar's team decodes on several threads at once
+  // (iobcf_pack64, iobcf_raw_pack64).
   static __thread int gt_fmt_id = -1;
   static __thread const bcf_hdr_t *gt_hdr_cache = NULL;
 
-  // Recompute the GT format id if the header changed (e.g., file re-open in fgetcolwgri).
+  // Recompute the GT format id if the header changed (e.g., another reader).
   if (hdr != gt_hdr_cache) {
     gt_fmt_id = bcf_hdr_id2int(hdr, BCF_DT_ID, "GT");
     gt_hdr_cache = hdr;
@@ -410,58 +406,6 @@ int fgetcoli(void *fd, size_t i, size_t n, uint8_t *restrict c, size_t nc) {
   }
   _li = i;
   return 1;
-}
-
-/* -q: readers that do not step the query file in lockstep */
-#define IOBCF_NO_QUERY()                                                       \
-  do {                                                                         \
-    if (iobcf_qpath)                                                           \
-      IOBCF_DIE("-q is not supported by the %s reader", __func__);   \
-  } while (0)
-
-void bfgetcoln(void *fd, size_t n, uint8_t *restrict c, size_t nc) {
-  IOBCF_NO_QUERY();
-  // NOTE: nc is not used here.
-  (void)nc;
-  bcf_srs_t *sr = fd;
-  static bcf_hdr_t *hdr = NULL;
-  if (!hdr)
-    hdr = sr->readers[0].header;
-
-  static size_t bufn = BFGETCOLI_BUF_SIZE;
-  static uint8_t *buf = NULL;
-  if (!buf)
-    buf = malloc(BFGETCOLI_BUF_SIZE * n * sizeof *buf);
-
-  if (bufn == BFGETCOLI_BUF_SIZE) {
-    for (size_t r = 0; r < BFGETCOLI_BUF_SIZE; r++) {
-      if (!bcf_sr_next_line(sr))
-        break;
-      bcf1_t *line = bcf_sr_get_line(sr, 0);
-      bcf_decode_gt_row(hdr, line, n, buf + r * n);
-    }
-    bufn = 0;
-  }
-  memcpy(c, buf + (bufn * n), n);
-  bufn++;
-}
-
-void sbfgetcoln(int fd, size_t n, uint8_t *restrict c, size_t nc) {
-  (void)fd;
-  (void)n;
-  (void)c;
-  (void)nc;
-  fputs("\e[0;33mMode not used for this type of file. Exiting.\e[0m\n", stderr);
-  exit(IOBCF_UNUSED_EXITCODE);
-}
-
-void mbfgetcoln(int fd, size_t n, uint8_t *restrict c, size_t nc) {
-  (void)fd;
-  (void)n;
-  (void)c;
-  (void)nc;
-  fputs("\e[0;33mMode not used for this type of file. Exiting.\e[0m\n", stderr);
-  exit(IOBCF_UNUSED_EXITCODE);
 }
 
 // Ensure the per-thread `W x n` staging buffer (one uint8_t allele per
@@ -619,9 +563,8 @@ static void iobcf_pack_scalar(const uint8_t *restrict stage, size_t n,
 // `c[0..n)` bit-packed as described above. Returns the number of records
 // actually read (< w only at end of file).
 //
-// NOTE: every buffer kept across calls here is `static __thread`, because
-// `fgetcolwgri` (and hence this helper) is called concurrently by `stagpar`'s
-// per-lane threads, each with its own `bcf_srs_t *`.
+// NOTE: every buffer kept across calls here is `static __thread` (one per
+// calling thread).
 //
 // `pr` (-q) is a compile-time NULL in iobcf_read_window and the record step is
 // then the original one; iobcf_read_window_pair instantiates the same body
@@ -1137,227 +1080,39 @@ void iobcf_pack64(void *fd, const iobcf_frame_t *f, size_t n, uint64_t *c,
 #undef stage
 #undef stage_cap
 
-#define FGETCOLIW_IMPL(W)                                                      \
-  void fgetcoliw##W(void *fd, size_t i, size_t n, uint64_t *restrict c,        \
-                    size_t nc) {                                               \
-    (void)fd;                                                                  \
-    (void)i;                                                                   \
-    (void)n;                                                                   \
-    (void)c;                                                                   \
-    (void)nc;                                                                  \
-    fprintf(stderr, "\e[0;33m[%s] Not Implemented Yet.\e[0m\n", __func__);     \
-  }                                                                            \
-  void w##W##mrgsi(size_t n, uint64_t const *wc, uint64_t const *wp,           \
-                   uint64_t *restrict c, size_t i) {                           \
-    uint64_t c1;                                                               \
-    for (size_t r = 0; r < n; r++) {                                           \
-      c1 = wp[r] & ((1 << i) - 1);                                             \
-      c[r] = (c1 << (W - i)) | (wc[r] >> i);                                   \
-    }                                                                          \
-  }                                                                            \
-  int fgetcoliw##W##r(void *fd, size_t i, size_t n, uint64_t *restrict c,      \
-                      size_t nc) {                                             \
-    return fgetcoliw##W##rn(fd, i, n, c, nc, NULL);                            \
-  }                                                                            \
-  int fgetcoliw##W##rn(void *fd, size_t i, size_t n, uint64_t *restrict c,     \
-                       size_t nc, uint32_t *n1) {                              \
-    bcf_srs_t *sr = fd;                                                        \
-    static bcf_hdr_t *hdr = NULL;                                              \
-    if (!hdr)                                                                  \
-      hdr = sr->readers[0].header;                                             \
-                                                                               \
-    static ssize_t _li = -1;                                                   \
-    if (i == (size_t)(_li + 1) || !nc) {                                       \
-      size_t wix = iobcf_read_window(sr, hdr, n, (size_t)W, c, n1);            \
-      if (wix < W) {                                                           \
-        _li = i;                                                               \
-        return wix;                                                            \
-      }                                                                        \
-    } else {                                                                   \
-      errno = EPERM;                                                           \
-      perror("NOT IMPLMENTED YET");                                            \
-      exit(26);                                                                \
-    }                                                                          \
-    _li = i;                                                                   \
-    return W;                                                                  \
-  }                                                                            \
-  void wr##W##mrgsi(size_t n, uint64_t const *wc, uint64_t const *wp,          \
-                    uint64_t *restrict c, size_t i) {                          \
-    static const uint64_t mask = (UINT64_MAX >> (64 - W));                     \
-    for (size_t r = 0; r < n; r++) {                                           \
-      c[r] = (wp[r] >> (W - i)) | ((wc[r] << i) & mask);                       \
-    }                                                                          \
-  }                                                                            \
-  void bfgetcolw##W##rn(void *fd, size_t n, uint64_t *restrict c, size_t nc) { \
-    (void)fd;                                                                  \
-    (void)n;                                                                   \
-    (void)c;                                                                   \
-    (void)nc;                                                                  \
-    fprintf(stderr, "\e[0;33m[%s] Not Implemented Yet.\e[0m\n", __func__);     \
-  }                                                                            \
-  int sbfgetcolw##W##rn(int fd, size_t n, uint64_t *restrict c, size_t nc) {   \
-    (void)fd;                                                                  \
-    (void)n;                                                                   \
-    (void)c;                                                                   \
-    (void)nc;                                                                  \
-    fputs("\e[0;33mMode not used for this type of file. Exiting.\e[0m\n",      \
-          stderr);                                                             \
-    exit(IOBCF_UNUSED_EXITCODE);                                               \
-    return 0;                                                                  \
-  }                                                                            \
-  void sbfgetcolw##W##rn_mmap(int fd, size_t n, uint64_t *restrict c,          \
-                              size_t nc) {                                     \
-    (void)fd;                                                                  \
-    (void)n;                                                                   \
-    (void)c;                                                                   \
-    (void)nc;                                                                  \
-    fputs("\e[0;33mMode not used for this type of file. Exiting.\e[0m\n",      \
-          stderr);                                                             \
-    exit(IOBCF_UNUSED_EXITCODE);                                               \
-  }
-
-FGETCOLIW_IMPL(8)
-FGETCOLIW_IMPL(16)
-FGETCOLIW_IMPL(32)
-FGETCOLIW_IMPL(64)
-
-void fgetcoliwg(void *fd, size_t i, size_t n, uint64_t *restrict c, size_t nc,
-                uint8_t w) {
-  (void)fd;
-  (void)i;
-  (void)n;
-  (void)c;
-  (void)nc;
-  (void)w;
+/* The 64-column window reader of sampled, blockpar and stagpar (read
+ * sequentially: window i must follow window i - 1, or nc == 0). */
+int fgetcoliw64r(void *fd, size_t i, size_t n, uint64_t *restrict c,
+                 size_t nc) {
+  return fgetcoliw64rn(fd, i, n, c, nc, NULL);
 }
-
-int fgetcoliwgr(void *fd, size_t i, size_t n, uint64_t *restrict c, size_t nc,
-                uint8_t w) {
-  // NOTE: nc is not used here.
+int fgetcoliw64rn(void *fd, size_t i, size_t n, uint64_t *restrict c,
+                  size_t nc, uint32_t *n1) {
   bcf_srs_t *sr = fd;
   static bcf_hdr_t *hdr = NULL;
   if (!hdr)
     hdr = sr->readers[0].header;
 
   static ssize_t _li = -1;
-  // NOTE: Same trickery here as in `fgetcoli`, however
-  // _li is not the last index or row, but the last index of window.
-  // Current BCF row is (_li * w)
   if (i == (size_t)(_li + 1) || !nc) {
-    size_t wix = iobcf_read_window(sr, hdr, n, (size_t)w, c, NULL);
-    if (wix < w) {
+    size_t wix = iobcf_read_window(sr, hdr, n, (size_t)64, c, n1);
+    if (wix < 64) {
       _li = i;
       return wix;
     }
   } else {
-    // WARN: this does not work, at the moment.
-    // If we do not fix this, it will be a bloodbath
-    // bcf_sr_seek(sr, NULL, 0);
     errno = EPERM;
     perror("NOT IMPLMENTED YET");
-    exit(25);
+    exit(26);
   }
   _li = i;
-  return w;
+  return 64;
 }
-
-void bfgetcolwgrn(void *fd, size_t n, uint64_t *restrict c, size_t nc,
-                  uint8_t w) {
-  (void)fd;
-  (void)n;
-  (void)c;
-  (void)nc;
-  (void)w;
-  fputs("\e[0;33mMode not used for this type of file. Exiting.\e[0m\n", stderr);
-  exit(IOBCF_UNUSED_EXITCODE);
-}
-void sbfgetcolwgrn(int fd, size_t n, uint64_t *restrict c, size_t nc,
-                   uint8_t w) {
-  (void)fd;
-  (void)n;
-  (void)c;
-  (void)nc;
-  (void)w;
-  fputs("\e[0;33mMode not used for this type of file. Exiting.\e[0m\n", stderr);
-  exit(IOBCF_UNUSED_EXITCODE);
-}
-
-int fgetcolwgri(void *fd, size_t i, size_t n, uint64_t *restrict c, size_t nc,
-                uint8_t w) {
-
-  // NOTE: NC not used here, can be used as thread-safe _li
-  //
-  // NOTE: this function is called *concurrently* by `stagpar`'s per-lane
-  // threads (one `bcf_srs_t *fd` per lane/thread), so every persistent
-  // buffer used here (the staging buffer below, and `gt_arr`/`ngt_arr`
-  // inside `bcf_decode_gt_row`) MUST be thread-local (`static __thread`),
-  // not plain `static`, or concurrent lanes would race on the same buffer.
-
-  /* -q: skips and re-opens the panel only (the query would fall out of step) */
-  IOBCF_NO_QUERY();
-  bcf_srs_t *sr = fd;
-  bcf_hdr_t *hdr = NULL;
-  if (!hdr)
-    hdr = sr->readers[0].header;
-  if (nc > i) {
-    // bcf_sr_seek does not work, maybe it does not work only without index.
-    // either way we cannot use it reliably
-    char *fname = strdup(sr->readers[0].fname);
-    bcf_sr_remove_reader(sr, 0);
-    if (!bcf_sr_add_reader(sr, fname)) {
-      fprintf(stderr, "Failed to re-open: %s\n", fname);
-      exit(24);
-    }
-    free(fname);
-    hdr = sr->readers[0].header;
-    nc = 0;
+void wr64mrgsi(size_t n, uint64_t const *wc, uint64_t const *wp,
+               uint64_t *restrict c, size_t i) {
+  for (size_t r = 0; r < n; r++) {
+    c[r] = (wp[r] >> (64 - i)) | (wc[r] << i);
   }
-
-  for (; nc < i; nc++) {
-    if (!bcf_sr_next_line(sr)) {
-      fprintf(stderr, "frror seeking to BCF to i=%zu, nc = %zu\n", i, nc);
-      exit(22);
-    }
-  }
-
-  size_t wix = iobcf_read_window(sr, hdr, n, (size_t)w, c, NULL);
-  if (wix < w)
-    return i + wix;
-  return i + w;
-}
-
-void sfgetcolwgri(int fd, size_t i, size_t n, uint64_t *restrict c, size_t nc,
-                  uint8_t w) {
-  (void)fd;
-  (void)i;
-  (void)n;
-  (void)c;
-  (void)nc;
-  (void)w;
-  fputs("\e[0;33mMode not used for this type of file. Exiting.\e[0m\n", stderr);
-  exit(IOBCF_UNUSED_EXITCODE);
-}
-void spfgetcolwgri(int fd, size_t i, size_t n, uint64_t *restrict c, size_t nc,
-                  uint8_t w) {
-  (void)fd;
-  (void)i;
-  (void)n;
-  (void)c;
-  (void)nc;
-  (void)w;
-  fputs("\e[0;33mMode not used for this type of file. Exiting.\e[0m\n", stderr);
-  exit(IOBCF_UNUSED_EXITCODE);
-}
-void fgetcolwgri_mmap(uint8_t *fdmm, size_t i, size_t n, uint64_t *restrict c, size_t nc,
-                  uint8_t w) {
-  (void)fdmm;
-  (void)i;
-  (void)n;
-  (void)c;
-  (void)nc;
-  (void)w;
-  fputs("\e[0;33mMode not used for this type of file. Exiting.\e[0m\n", stderr);
-  exit(IOBCF_UNUSED_EXITCODE);
 }
 
 /* -@ N: htslib decompression threads for every BCF reader, opt-in (0 = off).
@@ -1381,7 +1136,7 @@ static void iobcf_pair_close(bcf_srs_t *p);
 bcf_srs_t *iobcf_open(const char *fname) {
   bcf_srs_t *sr = bcf_sr_init();
   /* the pool must exist before bcf_sr_add_reader: htslib attaches it to the
-   * BGZF stream there (also on fgetcolwgri's re-open after remove_reader) */
+   * BGZF stream there */
   if (iobcf_nthreads && bcf_sr_set_threads(sr, iobcf_nthreads) < 0) {
     fprintf(stderr, "fp-pbwt: cannot start %d decompression threads\n",
             iobcf_nthreads);

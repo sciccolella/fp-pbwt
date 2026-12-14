@@ -20,7 +20,7 @@ experiments/
 ## Quick start
 
 ```bash
-make                    # in the repository root: builds fp-pbwt-bcf
+make                    # in the repository root: builds fp-pbwt
 make figures            # figures of the paper from results/paper/, nothing is rerun (needs R, see below)
 make smoke              # fetch + build the tools, simulate a tiny panel, run every tool, cross-check the counts
 ```

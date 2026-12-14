@@ -4,13 +4,13 @@
 # or against the `linear` mode of the same binary.  Details: test/README.md.
 #
 # usage: make test                       (builds the binaries, then runs this script with QUICK=1)
-#        bash test/run_tests.sh          (needs ./fp-pbwt-bcf; run `make` first)
+#        bash test/run_tests.sh          (needs ./fp-pbwt; run `make` first)
 #        QUICK=0 bash test/run_tests.sh  (full grids, much longer)
 # env:   QUICK=1           small grids (default); QUICK=0 for the full grids
 #        THREADS="1 4"     OMP thread counts tried by the parallel modes (default "1 4", clipped to the number of cores)
 #        JOBS=4            parallel helper processes (fixture generation, independent cases)
 #        TEST_WORK=dir     fixtures and logs (default test/work; safe to delete)
-#        BIN=path          fp-pbwt-bcf to test (default ./fp-pbwt-bcf)
+#        BIN=path          fp-pbwt to test (default ./fp-pbwt)
 #        HTSLIB=dir        HTSlib prefix if the binary was built with HTSLIB=dir (see test/common.sh)
 #        STAGES="unit tools grid smem xlong smalln errs"   run only some of the stages
 # needs: python3 with numpy, bcftools on PATH (for the external L-long stage), the helper `extract_bcf_subset`
@@ -19,7 +19,7 @@
 # stage failed.  The log of every stage is $TEST_WORK/logs/<stage>.log.
 set -u
 . "$(dirname "$0")/common.sh"
-export BIN="${BIN:-$REPO/fp-pbwt-bcf}"
+export BIN="${BIN:-$REPO/fp-pbwt}"
 export QUICK="${QUICK:-1}"
 export TEST_WORK
 export JOBS="${JOBS:-4}"

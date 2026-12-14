@@ -1,6 +1,6 @@
 #!/bin/bash
 # build.sh -- build HTSlib, fp-pbwt and the compared tools from the sources fetched by fetch.sh.
-# Everything lands in $FP_TOOLS/bin (binaries) and $FP_TOOLS/src (sources); fp-pbwt-bcf / fp-pbwt-bm are built in the repository root.
+# Everything lands in $FP_TOOLS/bin (binaries) and $FP_TOOLS/src (sources); fp-pbwt is built in the repository root.
 # Needs: gcc/g++ (C11/C++17, OpenMP), make, cmake >= 3.16, autoconf/automake/libtool (muPBWT builds an HTSlib git checkout),
 #        zlib, bzip2 and lzma development headers.  Usage: bash tools/build.sh [name ...]  (htslib fp-pbwt pbwt parallel_pbwt muPBWT syllable bcftools)
 # Each tool is built in its own subshell; a failure is reported at the end and does not stop the others.
@@ -25,7 +25,7 @@ step htslib && { echo "== htslib"; (
 
 step fp-pbwt && { echo "== fp-pbwt"; (
   set -e; cd "$FP_ROOT"
-  make HTSLIB="$HT" -j"$JOBS" fp-pbwt-bcf fp-pbwt-bm
+  make HTSLIB="$HT" -j"$JOBS" fp-pbwt
 ) || FAIL="$FAIL fp-pbwt"; }
 
 step pbwt && { echo "== pbwt (Durbin)"; (
@@ -70,7 +70,7 @@ step bcftools && { echo "== bcftools"; (
 
 {
   echo "built: $(date -Is)"; "$CC" --version | head -1; "$CXX" --version | head -1; cmake --version | head -1
-  echo "--- sha256"; ( cd "$FP_TOOLS/bin" && sha256sum * 2> /dev/null ); [ -f "$FP_ROOT/fp-pbwt-bcf" ] && ( cd "$FP_ROOT" && sha256sum fp-pbwt-bcf fp-pbwt-bm 2> /dev/null )
+  echo "--- sha256"; ( cd "$FP_TOOLS/bin" && sha256sum * 2> /dev/null ); [ -f "$FP_ROOT/fp-pbwt" ] && ( cd "$FP_ROOT" && sha256sum fp-pbwt 2> /dev/null )
   echo "--- pins"; grep -v '^#' "$HERE/pins.tsv" | cut -f1,4
   echo "failed builds:${FAIL:- none}"
 } > "$FP_TOOLS/bin/BUILD_INFO.txt"

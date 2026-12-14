@@ -1,12 +1,12 @@
 #!/bin/bash
-# Optional: Durbin's `pbwt -matchDynamic` vs fp-pbwt-bcf -q (and the brute force) on fixture directories written by
+# Optional: Durbin's `pbwt -matchDynamic` vs fp-pbwt -q (and the brute force) on fixture directories written by
 # gen_smem.py / run_grid_smem.sh (each holds panel.vcf, query.vcf and optionally the cached `brute`).
 # Not part of `make test`: it needs a build of Durbin's pbwt (https://github.com/richarddurbin/pbwt).
 #
 # usage: DURBIN=/path/to/pbwt test/cmp_durbin_smem.sh FIXTURE_DIR...
 #        e.g. test/cmp_durbin_smem.sh test/work/smem_grid/cache/16_8_129_1_mosaic   (after test/run_grid_smem.sh)
 # env:   DURBIN=path   Durbin's pbwt binary (required)
-#        BIN=path      fp-pbwt-bcf (default ./fp-pbwt-bcf of this repo)
+#        BIN=path      fp-pbwt (default ./fp-pbwt of this repo)
 #        OUT=dir       default $TEST_WORK/durbin_cmp
 #        MODE=linear   fp-pbwt mode (linear | blockpar | stagpar | fillpar)
 #        XFLAGS=       extra fp-pbwt options
@@ -18,7 +18,7 @@
 . "$(dirname "$0")/common.sh"
 DURBIN="${DURBIN:-}"
 [ -x "$DURBIN" ] || { echo "set DURBIN=/path/to/pbwt (Durbin's pbwt binary); see the usage in $0"; exit 2; }
-BIN="${BIN:-$REPO/fp-pbwt-bcf}"
+BIN="${BIN:-$REPO/fp-pbwt}"
 OUT="${OUT:-$TEST_WORK/durbin_cmp}"
 MODE="${MODE:-linear}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"

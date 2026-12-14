@@ -1,8 +1,6 @@
 # build products
 *.o
-/fp-pbwt-bcf
-/fp-pbwt-bm
-/bcf2enc
+/fp-pbwt
 /extract_bcf_subset
 /build/
 test/test_fmt

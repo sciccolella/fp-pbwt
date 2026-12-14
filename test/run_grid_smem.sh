@@ -3,7 +3,7 @@
 #
 # usage: test/run_grid_smem.sh [MODE ...]     MODE: linear | linear+w | blockpar | stagpar | fillpar   (default: linear)
 #        (linear+w is linear with the output-writer thread, -w)
-# env:   BIN=path/to/fp-pbwt-bcf             (default: ./fp-pbwt-bcf of this repo)
+# env:   BIN=path/to/fp-pbwt                 (default: ./fp-pbwt of this repo)
 #        THREADS="1 2 8"                     (default: $OMP_NUM_THREADS or 1)
 #        TEST_WORK=dir                       (cache and temporary files; default test/work)
 #        GRID_DIR=dir                        (default $TEST_WORK/smem_grid)
@@ -26,7 +26,7 @@
 # Exit status 0 iff everything passed.
 set -u
 . "$(dirname "$0")/common.sh"
-BIN="${BIN:-$REPO/fp-pbwt-bcf}"
+BIN="${BIN:-$REPO/fp-pbwt}"
 GRID_DIR="${GRID_DIR:-$TEST_WORK/smem_grid}"
 THREADS="${THREADS:-${OMP_NUM_THREADS:-1}}"
 JOBS="${JOBS:-8}"

@@ -19,12 +19,12 @@ make HTSLIB=/path/to/htslib  # or: a built HTSlib source tree (headers in htslib
 ```
 
 Without a system HTSlib, `make -C experiments tools` downloads and builds HTSlib 1.21 (and the tools compared in the paper) under `experiments/work/tools/`;
-then `make HTSLIB=experiments/work/tools/src/htslib-1.21` builds `fp-pbwt-bcf` against it.
+then `make HTSLIB=experiments/work/tools/src/htslib-1.21` builds `fp-pbwt` against it.
 
-This builds `fp-pbwt-bcf` (BCF/VCF input) and `fp-pbwt-bm` (reader of a plain binary-matrix format, used for I/O experiments).
+This builds the binary `fp-pbwt` in the repository root.
 Other options: `make NATIVE=1` (`-march=native`; the default build is portable, `-march=x86-64-v3` on x86-64),
 `LIBOMP=/path/to/libomp` (Apple clang), `make debug` (AddressSanitizer and UBSan build in `build/asan/`).
-`./fp-pbwt-bcf --version` prints the version.
+`./fp-pbwt --version` prints the version.
 
 Check the installation:
 
@@ -36,7 +36,7 @@ make test              # brute-force validation of the match algorithms, see tes
 ## Usage
 
 ```bash
-OMP_NUM_THREADS=16 ./fp-pbwt-bcf [options] fillpar PANEL.bcf
+OMP_NUM_THREADS=16 ./fp-pbwt [options] fillpar PANEL.bcf
 ```
 
 The mode is one of `fillpar` (the method of the paper), `linear` (sequential baseline), `blockpar`, `stagpar` and `sampled`
@@ -59,13 +59,13 @@ Without match options the tool builds the PBWT and reports its running time on s
 | `-w` | `linear`: format and write matches on an extra thread |
 
 `-S`, `-L` and `-q` work with `linear`, `blockpar`, `stagpar` and `fillpar` and give byte-identical output in every mode and thread count (except with `-u`).
-`./fp-pbwt-bcf --help` prints the complete usage text.
+`./fp-pbwt --help` prints the complete usage text.
 
 ```bash
 # set-maximal matches of a query set against a panel
-OMP_NUM_THREADS=8 ./fp-pbwt-bcf -q query.bcf fillpar panel.bcf > smems.txt
+OMP_NUM_THREADS=8 ./fp-pbwt -q query.bcf fillpar panel.bcf > smems.txt
 # all pairs of haplotypes sharing a maximal match of at least 1000 sites inside the panel
-OMP_NUM_THREADS=8 ./fp-pbwt-bcf -L 1000 fillpar panel.bcf > long.txt
+OMP_NUM_THREADS=8 ./fp-pbwt -L 1000 fillpar panel.bcf > long.txt
 ```
 
 Output has one line per match, in the format of Durbin's `pbwt`:
@@ -79,7 +79,8 @@ MATCH<TAB>hapA<TAB>hapB<TAB>start<TAB>end<TAB>len
 `-S` pairs are ordered: a match is set-maximal for its first haplotype only.
 
 Every record is read as two haplotypes per sample with alleles 0 or 1;
-anything else stops the run with an error that names the file and the record.
+with `fillpar` and `sampled`, anything else stops the run with an error that names the file and the record
+(`linear`, `blockpar` and `stagpar` assume well-formed genotypes).
 The number of matches grows quickly as `LEN` decreases: size a run with `-c` first.
 
 `fillpar` needs about 30-40 bytes per haplotype per thread, plus on its default path an inflate buffer

@@ -1,6 +1,6 @@
 # fp-pbwt -- build and test.
 #
-#   make                       build fp-pbwt-bcf and fp-pbwt-bm
+#   make                       build fp-pbwt
 #   make HTSLIB=/path/to/htslib   HTSlib build tree (headers in $(HTSLIB)/htslib/, libhts in $(HTSLIB));
 #                                 without it, pkg-config / the system HTSlib is used
 #   make test                  correctness checks (small, a few minutes), see test/README.md
@@ -46,7 +46,7 @@ OMP_CFLAGS = -fopenmp
 OMP_LIBS = -fopenmp
 endif
 
-BINS = $(OUT)/fp-pbwt-bcf $(OUT)/fp-pbwt-bm
+BINS = $(OUT)/fp-pbwt
 .PHONY: all
 all: $(BINS)
 
@@ -55,20 +55,13 @@ $(OUT)/.stamp:
 
 $(OUT)/iobcf.o: iobcf.c io.h match.h pbidx.h tracing.h fpprof.h | $(OUT)/.stamp
 	$(CC) -c $(CFLAGS) $(OMP_CFLAGS) $(HTS_CFLAGS) $< -o $@
-$(OUT)/iobm.o: iobm.c io.h tracing.h | $(OUT)/.stamp
-	$(CC) -c $(CFLAGS) $(OMP_CFLAGS) $< -o $@
 $(OUT)/match.o: match.c match.h pbidx.h | $(OUT)/.stamp
 	$(CC) -c $(CFLAGS) $(OMP_CFLAGS) $< -o $@
 
-$(OUT)/fp-pbwt-bcf: fp-pbwt.c $(OUT)/iobcf.o $(OUT)/match.o match.h pbidx.h io.h tracing.h fpprof.h
-	$(CC) -o $@ $(CFLAGS) $(OMP_CFLAGS) $(HTS_CFLAGS) -DBF2IOMODE_BCF fp-pbwt.c $(OUT)/iobcf.o $(OUT)/match.o $(OMP_LIBS) $(HTS_LIBS) $(INFLATE_LIBS)
+$(OUT)/fp-pbwt: fp-pbwt.c $(OUT)/iobcf.o $(OUT)/match.o match.h pbidx.h io.h tracing.h fpprof.h
+	$(CC) -o $@ $(CFLAGS) $(OMP_CFLAGS) $(HTS_CFLAGS) fp-pbwt.c $(OUT)/iobcf.o $(OUT)/match.o $(OMP_LIBS) $(HTS_LIBS) $(INFLATE_LIBS)
 
-$(OUT)/fp-pbwt-bm: fp-pbwt.c $(OUT)/iobm.o io.h tracing.h
-	$(CC) -o $@ $(CFLAGS) $(OMP_CFLAGS) -DBF2IOMODE_BM fp-pbwt.c $(OUT)/iobm.o $(OMP_LIBS)
-
-# helpers: BCF -> binary-matrix converter (input of fp-pbwt-bm) and a BCF record extractor (used by the tests)
-bcf2enc: bcftoenc.c tracing.h
-	$(CC) -o $@ $(CFLAGS) $(HTS_CFLAGS) bcftoenc.c $(HTS_LIBS)
+# helper: a BCF record extractor (used by the tests)
 extract_bcf_subset: extract_bcf_subset.c
 	$(CC) -o $@ -O2 $(HTS_CFLAGS) extract_bcf_subset.c $(HTS_LIBS)
 
@@ -81,9 +74,9 @@ debug:
 # ---- tests ---------------------------------------------------------------------------------------------------------------
 test/test_fmt: test/test_fmt.c $(OUT)/match.o
 	$(CC) -o $@ $(CFLAGS) $(OMP_CFLAGS) -I . $^ $(OMP_LIBS)
-# fp-pbwt.c is #included whole (BM variant) so that the real sort kernels are tested
-test/test_sort: test/test_sort.c fp-pbwt.c io.h pbidx.h tracing.h $(OUT)/iobm.o
-	$(CC) -o $@ $(CFLAGS) $(OMP_CFLAGS) -DBF2IOMODE_BM -I . test/test_sort.c $(OUT)/iobm.o $(OMP_LIBS)
+# fp-pbwt.c is #included whole so that the real sort kernels are tested
+test/test_sort: test/test_sort.c fp-pbwt.c match.h pbidx.h io.h tracing.h fpprof.h $(OUT)/iobcf.o $(OUT)/match.o
+	$(CC) -o $@ $(CFLAGS) $(OMP_CFLAGS) $(HTS_CFLAGS) -I . test/test_sort.c $(OUT)/iobcf.o $(OUT)/match.o $(OMP_LIBS) $(HTS_LIBS) $(INFLATE_LIBS)
 
 .PHONY: test test-unit
 test-unit: test/test_fmt test/test_sort
@@ -94,7 +87,7 @@ test: all extract_bcf_subset test-unit
 
 .PHONY: clean
 clean:
-	-rm -f $(OUT)/*.o $(OUT)/fp-pbwt-bcf $(OUT)/fp-pbwt-bm bcf2enc extract_bcf_subset test/test_fmt test/test_sort
+	-rm -f $(OUT)/*.o $(OUT)/fp-pbwt extract_bcf_subset test/test_fmt test/test_sort
 	-rm -rf build
 
 # ---- experiments (see experiments/README.md) ----

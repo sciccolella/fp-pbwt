@@ -1,9 +1,9 @@
 #!/bin/bash
-# Optional: byte identity of two fp-pbwt-bcf builds with -q on every fixture of the SMEM grid (for example a
+# Optional: byte identity of two fp-pbwt builds with -q on every fixture of the SMEM grid (for example a
 # reference build against a build with an optimization, or against a build compiled with another ARCH).
 # Not part of `make test`; run test/run_grid_smem.sh first so that the fixtures exist.
 #
-# usage: test/cmp_ref_smem.sh REF NEW [MODE ...]      REF, NEW: the two fp-pbwt-bcf binaries
+# usage: test/cmp_ref_smem.sh REF NEW [MODE ...]      REF, NEW: the two fp-pbwt binaries
 #        MODE: linear | linear+w | blockpar | stagpar | fillpar (default linear)
 # env:   THREADS="1 8"  XFLAGS="-@ 2"
 #        GRID_DIR=dir   fixtures in $GRID_DIR/cache/* (default $TEST_WORK/smem_grid)

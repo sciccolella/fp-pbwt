@@ -1,6 +1,6 @@
 # Tests
 
-`make test` builds the binaries and the helpers, runs the unit tests, and then runs `test/run_tests.sh`,
+`make test` builds the binary and the helpers, runs the unit tests, and then runs `test/run_tests.sh`,
 a correctness grid that finishes in a few minutes on a laptop-size machine.
 Nothing in `test/` needs a cluster, a reference tool, or data beyond what the scripts generate.
 
@@ -9,7 +9,7 @@ make test                          # quick grids (QUICK=1), THREADS="1 4"
 QUICK=0 make test                  # full grids, much longer
 THREADS="1 2 8" make test          # other thread counts (clipped to the number of cores)
 HTSLIB=/path/to/htslib make test   # if the binaries are built against an HTSlib tree, not the system one
-bash test/run_tests.sh             # only the grid; needs ./fp-pbwt-bcf, ./extract_bcf_subset (run make first)
+bash test/run_tests.sh             # only the grid; needs ./fp-pbwt, ./extract_bcf_subset (run make first)
 STAGES="unit smem" bash test/run_tests.sh   # a subset of the stages
 ```
 
@@ -61,7 +61,7 @@ keeping the edge sizes and the smallest panels; the scripts print the number of 
 | `THREADS` | OpenMP thread counts, space separated (`1 4`) |
 | `JOBS` | helper processes for fixture generation and independent cases (4) |
 | `TEST_WORK` | directory for fixtures, caches, logs (`test/work`, git-ignored, safe to delete) |
-| `BIN` | binary to test (`./fp-pbwt-bcf`) |
+| `BIN` | binary to test (`./fp-pbwt`) |
 | `HTSLIB` | HTSlib prefix: the directory with `libhts.so` is added to `LD_LIBRARY_PATH` (not needed when the system library is used, or when the binary was built with `make HTSLIB=...`, which records the rpath) |
 | `BCFTOOLS` | `bcftools` program for `cmp_xlong.sh` (`bcftools`) |
 | `XFLAGS` | extra options appended to every run of `run_grid.sh` and `run_grid_smem.sh`, e.g. `-@ 2` |

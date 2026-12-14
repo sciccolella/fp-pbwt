@@ -2,7 +2,7 @@
 # Small-panel DUMP check of the no-match PBWT modes against `linear`.
 #
 # usage: test/small_n.sh [MODE ...]                (default: blockpar stagpar fillpar)
-# env:   BIN=path/to/fp-pbwt-bcf                  (default: ./fp-pbwt-bcf of this repo)
+# env:   BIN=path/to/fp-pbwt                      (default: ./fp-pbwt of this repo)
 #        NS="1 2 ... 70"                           (record counts; default 1..70)
 #        QUICK=1                                   (NS = 1 2 3 4 31 32 33 63 64 65 66 70)
 #        MS="2 6 16 200"                           (haplotype counts, even: the panels are diploid)
@@ -33,7 +33,7 @@
 # Exit status 0 iff everything passed.
 set -u
 . "$(dirname "$0")/common.sh"
-BIN="${BIN:-$REPO/fp-pbwt-bcf}"
+BIN="${BIN:-$REPO/fp-pbwt}"
 if [ "${QUICK:-0}" = 1 ]; then NS_DEF="1 2 3 4 31 32 33 63 64 65 66 70"; else NS_DEF="$(seq -s ' ' 1 70)"; fi
 NS="${NS:-$NS_DEF}"
 MS="${MS:-2 6 16 200}"

@@ -3,11 +3,11 @@
 # message on stderr (no crash, no signal, no hang).  Covers a missing / garbage query file, a query whose sites,
 # alleles, contig or length differ from the panel, a query without genotypes, samples or with haploid calls,
 # and invalid option combinations, for linear / blockpar / stagpar / fillpar, with and without -S and -@.
-# usage: test/errs_smem.sh        env: BIN=path/to/fp-pbwt-bcf  TEST_WORK=dir (default test/work)
+# usage: test/errs_smem.sh        env: BIN=path/to/fp-pbwt  TEST_WORK=dir (default test/work)
 #        WORK=dir (default $TEST_WORK/errs)
 set -u
 . "$(dirname "$0")/common.sh"
-BIN="${BIN:-$REPO/fp-pbwt-bcf}"
+BIN="${BIN:-$REPO/fp-pbwt}"
 WORK="${WORK:-$TEST_WORK/errs}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}"
 mkdir -p "$WORK"; WORK="$(cd "$WORK" && pwd)"; cd "$WORK" || exit 1

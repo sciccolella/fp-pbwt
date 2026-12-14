@@ -8,7 +8,7 @@ Fixtures:
   hand-made (strings below): the same 5 external records (one duplicated) written in each tool's convention and order,
     malformed lines, non-MATCH lines, -L pairs in both orientations, a reference with an extra record.
   test/data/compare_matches/real/: outputs of the real tools on one synthetic panel (test/gen_smem.py 24 6 80 3 mosaic:
-    12 panel samples = 24 haplotypes, 3 query samples = 6 haplotypes, 80 sites): fp-pbwt-bcf, Durbin's pbwt,
+    12 panel samples = 24 haplotypes, 3 query samples = 6 haplotypes, 80 sites): fp-pbwt, Durbin's pbwt,
     parallel_pbwt and muPBWT.  ext: -q / -matchDynamic / query -m 0 (65 records each); S: -S / -maxWithin /
     parallel_pbwt -t 2 (406); L20: -L 20 / -longWithin 20 / parallel_pbwt -t 2 -L 20 (fp-pbwt 44, both references 41 = the
     documented last-block drop).
